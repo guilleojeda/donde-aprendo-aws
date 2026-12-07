@@ -89,7 +89,7 @@ export async function startCreatorBrowserApp({
     server = await astroDev({
       root: ROOT,
       logLevel: 'warn',
-      server: { host: LOOPBACK, port, allowedHosts: [LOOPBACK, hostname] },
+      server: { host: LOOPBACK, port, allowedHosts: [LOOPBACK, 'localhost', hostname] },
       security: { allowedDomains: allowedAmplifyDomainsForOrigin(origin) },
       cacheDir: path.join(temporaryDirectory, 'astro-cache'),
       vite: {

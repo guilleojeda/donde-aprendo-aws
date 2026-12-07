@@ -224,7 +224,7 @@ export async function loadCreatorEditor(context: CreatorRequestContext): Promise
   }
 }
 
-export async function loadCreatorAdmin(request: Request): Promise<CreatorAdminLoad> {
+export async function loadCreatorAdmin(request: Request, publicOrigin?: string): Promise<CreatorAdminLoad> {
   let runtime: Awaited<ReturnType<typeof getCreatorRuntime>>;
   let context: CreatorRequestContext;
   try {
@@ -245,7 +245,11 @@ export async function loadCreatorAdmin(request: Request): Promise<CreatorAdminLo
     const parsedOverview = readAdminOverview(overview);
     const allResources = parsedOverview.resources;
     const selected = selectAdminResources(allResources, new URL(request.url).searchParams);
-    const selectedProfiles = selectAdminProfiles(parsedOverview.profiles, new URL(request.url).searchParams);
+    const selectedProfiles = selectAdminProfiles(
+      parsedOverview.profiles,
+      new URL(request.url).searchParams,
+      publicOrigin,
+    );
     return {
       principal,
       status: 200,
