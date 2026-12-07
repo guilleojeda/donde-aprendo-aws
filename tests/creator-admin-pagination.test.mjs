@@ -82,3 +82,16 @@ test('profile ties use a deterministic ascending ID after natural name/date comp
   const byDate = selectAdminProfiles(profiles, new URLSearchParams('profile_order=newest'));
   assert.deepEqual(byDate.profiles.map(({ id }) => id), ['profile-10', 'profile-2', 'profile-z']);
 });
+
+test('profile name order preserves Spanish ñ while search ignores diacritics', () => {
+  const profiles = [
+    { id: 'a', displayName: 'Nuñez' },
+    { id: 'b', displayName: 'Nuno' },
+  ];
+  const ascending = selectAdminProfiles(profiles, new URLSearchParams('profile_order=name-asc'));
+  assert.deepEqual(ascending.profiles.map(({ id }) => id), ['b', 'a']);
+  const descending = selectAdminProfiles(profiles, new URLSearchParams('profile_order=name-desc'));
+  assert.deepEqual(descending.profiles.map(({ id }) => id), ['a', 'b']);
+  const searched = selectAdminProfiles(profiles, new URLSearchParams('profile_q=nunez'));
+  assert.deepEqual(searched.profiles.map(({ id }) => id), ['a']);
+});

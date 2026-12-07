@@ -55,8 +55,8 @@ function compareIds(left, right) {
 
 function compareProfiles(left, right, order) {
   if (order === 'name-asc' || order === 'name-desc') {
-    const leftName = normalizedText(left.displayName);
-    const rightName = normalizedText(right.displayName);
+    const leftName = text(left.displayName);
+    const rightName = text(right.displayName);
     if (!leftName && rightName) return 1;
     if (leftName && !rightName) return -1;
     const result = spanishNatural.compare(leftName, rightName);
