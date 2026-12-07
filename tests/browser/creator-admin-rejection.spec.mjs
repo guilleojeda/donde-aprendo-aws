@@ -353,7 +353,6 @@ test('an incomplete pending resource and an event without classification can bot
   await openAdmin(fixture, page);
   const event = row(page, eventId);
   const incomplete = row(page, incompleteId);
-  const hidden = row(page, hiddenId);
   await expect(event.locator('[data-classification-form]')).toHaveCount(0);
   await expect(event).toContainText('Los eventos se revisan sin clasificación de recursos.');
   await expect(rejectButton(page, eventId)).toBeVisible();
