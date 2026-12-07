@@ -3,9 +3,11 @@
   "generatedAt": "2026-12-07T12:00:00.000Z",
   "observationWindow": { "startedAt": "2026-12-07T12:00:00.000Z", "endedAt": "2026-12-07T12:00:00.000Z" },
   "reportingTimezone": "UTC",
+  "accountLanguage": "unassigned",
   "range": { "start": "2026-12-04", "end": "2026-12-09" },
   "coverage": {
     "earliestReliableAt": "2026-12-05T12:00:00.000Z",
+    "olderDailyTotals": "unavailable",
     "reviewedThrough": null,
     "health": { "availableFrom": "2026-12-06T00:00:00.000Z", "checkedThrough": "2026-12-07T11:45:00.000Z" },
     "partialIntervals": [

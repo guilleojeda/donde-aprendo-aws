@@ -3,19 +3,21 @@
   "$id": "audience-metrics-v1",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "generatedAt", "observationWindow", "reportingTimezone", "range", "coverage", "daily", "inventory"],
+  "required": ["schemaVersion", "generatedAt", "observationWindow", "reportingTimezone", "accountLanguage", "range", "coverage", "daily", "inventory"],
   "properties": {
     "schemaVersion": { "const": 1 },
     "generatedAt": { "$ref": "#/$defs/instant" },
     "observationWindow": { "$ref": "#/$defs/window" },
     "reportingTimezone": { "const": "UTC" },
+    "accountLanguage": { "const": "unassigned" },
     "range": { "$ref": "#/$defs/range" },
     "coverage": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["earliestReliableAt", "reviewedThrough", "health", "partialIntervals", "gaps"],
+      "required": ["earliestReliableAt", "olderDailyTotals", "reviewedThrough", "health", "partialIntervals", "gaps"],
       "properties": {
         "earliestReliableAt": { "anyOf": [{ "$ref": "#/$defs/instant" }, { "type": "null" }] },
+        "olderDailyTotals": { "const": "unavailable" },
         "reviewedThrough": { "anyOf": [{ "$ref": "#/$defs/instant" }, { "type": "null" }] },
         "health": {
           "anyOf": [

@@ -437,7 +437,10 @@ test('the documented schema validates both the sanitized example and a real resp
     countVerifiedUsers: async () => ({ count: 1 }),
   });
   const response = await handler(request('/api/internal/audience-metrics/?start=2024-02-29&end=2024-03-01'));
-  assert.equal(validate(await response.json()), true, JSON.stringify(validate.errors));
+  const payload = await response.json();
+  assert.equal(payload.coverage.olderDailyTotals, 'unavailable');
+  assert.equal(payload.accountLanguage, 'unassigned');
+  assert.equal(validate(payload), true, JSON.stringify(validate.errors));
 });
 
 test('inventory can fall after deletion without changing the durable gross daily series', async () => {

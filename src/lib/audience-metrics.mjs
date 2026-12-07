@@ -413,9 +413,11 @@ export function createAudienceMetricsHandler(options = {}) {
         generatedAt: observationEnded.value,
         observationWindow: { startedAt: observationStarted.value, endedAt: observationEnded.value },
         reportingTimezone: 'UTC',
+        accountLanguage: 'unassigned',
         range: { start: range.start, end: range.end },
         coverage: {
           earliestReliableAt: coverage?.startedAt ?? null,
+          olderDailyTotals: 'unavailable',
           reviewedThrough: coverage?.reviewedThrough ?? null,
           health: health ? {
             availableFrom: health.availableFrom,

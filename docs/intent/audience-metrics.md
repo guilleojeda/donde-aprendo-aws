@@ -59,9 +59,11 @@ unchanged; repeating a poll is read-only and cannot increment it.
 
 The sanitized example is maintained as [audience-metrics.example.json](audience-metrics.example.json); it demonstrates a fully covered zero, a known daily total, a partial current day, and a future unknown day.
 
-Personal or account language is not inferred by this contract and is not
-returned. The dashboard should label it unknown/unassigned unless it has a
-separate supported preference source.
+All accounts use the `accountLanguage` value `unassigned` because the pool
+does not record a personal language preference. Public GA4 content language
+is measured separately. `coverage.olderDailyTotals` is `unavailable` for
+dates before `earliestReliableAt`. A dated positive observation there is a
+lower bound and has no bearing on whether the rest of that day was observed.
 
 ## Operating the producer
 
