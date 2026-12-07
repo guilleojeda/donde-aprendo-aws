@@ -231,7 +231,10 @@ function addPageCursor(parameters, cursor) {
 }
 
 function profileProjection() {
-  const fields = ['pk', 'sk', 'recordType', 'schemaVersion', 'id', 'slug', 'displayName', 'published', 'hidden', 'version'];
+  const fields = [
+    'pk', 'sk', 'recordType', 'schemaVersion', 'id', 'slug', 'displayName',
+    'published', 'hidden', 'version', 'createdAt', 'placements',
+  ];
   const names = Object.fromEntries(fields.map((field, index) => [`#p${index}`, field]));
   return { ProjectionExpression: fields.map((_, index) => `#p${index}`).join(', '), ExpressionAttributeNames: names };
 }
