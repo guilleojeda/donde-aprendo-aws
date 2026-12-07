@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   ADMIN_RESOURCE_PAGE_SIZE,
   adminResourcePageHref,
+  selectAdminProfiles,
   selectAdminResources,
 } from '../src/lib/creator-admin-pagination.mjs';
 
@@ -68,4 +69,16 @@ test('admin pagination clamps invalid pages and keeps search and state in naviga
   assert.equal(parsed.searchParams.get('state'), 'approved');
   assert.equal(parsed.searchParams.get('page'), '2');
   assert.equal(parsed.hash, '#admin-resources');
+});
+
+test('profile ties use a deterministic ascending ID after natural name/date comparison', () => {
+  const profiles = [
+    { id: 'profile-2', displayName: 'Álvaro', createdAt: 1, published: false, hidden: false },
+    { id: 'profile-10', displayName: 'alvaro', createdAt: 1, published: false, hidden: false },
+    { id: 'profile-z', displayName: 'Álvaro', createdAt: 1, published: false, hidden: false },
+  ];
+  const byName = selectAdminProfiles(profiles, new URLSearchParams('profile_order=name-asc'));
+  assert.deepEqual(byName.profiles.map(({ id }) => id), ['profile-10', 'profile-2', 'profile-z']);
+  const byDate = selectAdminProfiles(profiles, new URLSearchParams('profile_order=newest'));
+  assert.deepEqual(byDate.profiles.map(({ id }) => id), ['profile-10', 'profile-2', 'profile-z']);
 });

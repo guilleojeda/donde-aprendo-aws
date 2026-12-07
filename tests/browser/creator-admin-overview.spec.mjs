@@ -62,6 +62,7 @@ async function open(fixture, page, query = '?state=all') {
   const response = await page.goto(`${fixture.origin}${adminPath}${query}`);
   assert.equal(response.status(), 200);
   await expect(profiles(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Actualizar vista', exact: true })).toBeVisible();
 }
 
 async function totals(page, expected) {

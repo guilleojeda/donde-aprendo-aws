@@ -846,6 +846,20 @@ function busy(form: HTMLFormElement, value: boolean) {
 }
 
 if (root && state && csrfToken) {
+  root.querySelectorAll<HTMLButtonElement>('[data-copy-profile-url]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const item = button.closest<HTMLElement>('[data-admin-profile]');
+      const url = button.dataset.copyProfileUrl;
+      if (!item || !url) return;
+      try {
+        if (!navigator.clipboard?.writeText) throw new Error('clipboard-unavailable');
+        await navigator.clipboard.writeText(url);
+        announce(itemStatus(item), 'Dirección copiada.', 'success');
+      } catch {
+        announce(itemStatus(item), 'No pudimos copiar la dirección.', 'error');
+      }
+    });
+  });
   const refreshViewButton = root.querySelector<HTMLButtonElement>('[data-refresh-view]');
   refreshViewButton?.addEventListener('click', () => window.location.reload());
   root.querySelectorAll<HTMLFormElement>('[data-classification-form]').forEach((form) => {

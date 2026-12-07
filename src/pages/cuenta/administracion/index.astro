@@ -7,7 +7,9 @@ import '../../../styles/account.css';
 import '../../../styles/creators.css';
 import { CREATOR_PRIVATE_HEADERS, loadCreatorAdmin, safeJsonForScript } from '../_creator-page';
 import ResourceClassificationFields from '../../../components/ResourceClassificationFields';
-import { adminResourcePageHref } from '../../../lib/creator-admin-pagination.mjs';
+import { canonicalCreatorPath, isPublicCreator } from '../../../lib/creator-public.mjs';
+import { isCreatorSlug } from '../../../lib/creator-values.mjs';
+import { adminProfilePageHref, adminResourcePageHref } from '../../../lib/creator-admin-pagination.mjs';
 
 export const prerender = false;
 
@@ -18,11 +20,35 @@ const retryHref = `/cuenta/administracion/${Astro.url.search}`;
 
 const pendingClaims = result.data?.claims.filter((claim) => claim.status !== 'resolved') ?? [];
 const resourcePage = result.data?.resourcePage;
+const profilePage = result.data?.profilePage;
 const resourcePageHref = (page: number) => adminResourcePageHref({
   query: resourcePage?.query ?? '',
   state: resourcePage?.state ?? 'pending',
   page,
+  profileQuery: profilePage?.query ?? '',
+  profileState: profilePage?.state ?? 'all',
+  profileOrder: profilePage?.order ?? 'newest',
+  profilePage: profilePage?.page ?? 1,
 });
+const profilePageHref = (page: number) => adminProfilePageHref({
+  query: profilePage?.query ?? '',
+  state: profilePage?.state ?? 'all',
+  order: profilePage?.order ?? 'newest',
+  page,
+  resourceQuery: resourcePage?.query ?? '',
+  resourceState: resourcePage?.state ?? 'pending',
+  resourcePage: resourcePage?.page ?? 1,
+});
+const publicOrigin = import.meta.env.PUBLIC_SITE_ORIGIN || Astro.url.origin;
+const profileDateFormatter = new Intl.DateTimeFormat('es-AR', {
+  timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'medium', timeStyle: 'short', hour12: false,
+});
+const profileDate = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value)
+  && Number.isFinite(new Date(value).getTime()) ? new Date(value) : undefined;
+const profileStatus = (profile: Record<string, unknown>) => profile.hidden === true
+  ? 'oculto' : profile.published === true ? 'público' : 'borrador';
+const profilePath = (profile: Record<string, unknown>) => typeof profile.slug === 'string' && isCreatorSlug(profile.slug)
+  ? canonicalCreatorPath(profile.slug) : undefined;
 const initial = safeJsonForScript({
   resources: result.data?.resources ?? [],
   profiles: result.data?.profiles ?? [],
@@ -55,15 +81,157 @@ const message = result.status === 401
       </div>
       <div class="creator-account__status" data-view-transition-shell hidden>
         <p data-view-transition role="status" aria-live="polite" hidden></p>
-        <button class="button button--outline" type="button" data-refresh-view>Actualizar vista</button>
       </div>
 
-      <section class="creator-card creator-admin__section" aria-labelledby="admin-resources-title">
+      <nav class="creator-account__nav creator-admin__nav" aria-label="Secciones de administración">
+        <a href="#admin-profiles">Perfiles</a>
+        <a href="#admin-resources">Recursos</a>
+        <a href="#admin-claims">Solicitudes</a>
+      </nav>
+
+      {result.data.totals && (
+        <section class="creator-admin__metrics" aria-label="Inventario global">
+          <article class="creator-admin__metric">
+            <p>Enlaces en total</p>
+            <strong>{result.data.totals.resourceCount}</strong>
+          </article>
+          <article class="creator-admin__metric">
+            <p>Perfiles de creadores</p>
+            <strong>{result.data.totals.profileCount}</strong>
+          </article>
+          <article class="creator-admin__metric">
+            <p>Enlaces únicos en perfiles</p>
+            <strong>{result.data.totals.creatorResourceCount}</strong>
+            <small>Un enlace compartido se cuenta una vez. Incluye borradores y ocultos.</small>
+          </article>
+        </section>
+      )}
+      {result.data.readAt && (
+        <div class="creator-admin__read-meta">
+          <div>
+            <p>Lectura completada: <time data-admin-read-at datetime={new Date(result.data.readAt).toISOString()}>{profileDateFormatter.format(new Date(result.data.readAt))} (Argentina, UTC−3)</time></p>
+            <span>Esta hora identifica esta carga; no es la última modificación de los datos.</span>
+          </div>
+          <button class="button button--outline" type="button" data-refresh-view>Actualizar vista</button>
+        </div>
+      )}
+
+      <section id="admin-profiles" class="creator-card creator-admin__section" aria-label="Perfiles" aria-labelledby="admin-profiles-title">
+        <p class="creator-profile__eyebrow">Páginas personales</p>
+        <h2 id="admin-profiles-title">Perfiles</h2>
+        {profilePage && (
+          <>
+            <form class="creator-admin__profile-filters" method="get" action="/cuenta/administracion/#admin-profiles" role="search">
+              <label>Buscar por nombre, dirección o ID
+                <input type="search" name="profile_q" value={profilePage.query} maxlength="200" />
+              </label>
+              <div class="creator-admin__filter-field">
+                <label for="creator-admin-profile-state">Estado</label>
+                <select id="creator-admin-profile-state" name="profile_state">
+                  <option value="all" selected={profilePage.state === 'all'}>Todos</option>
+                  <option value="public" selected={profilePage.state === 'public'}>Públicos</option>
+                  <option value="draft" selected={profilePage.state === 'draft'}>Borradores</option>
+                  <option value="hidden" selected={profilePage.state === 'hidden'}>Ocultos</option>
+                </select>
+              </div>
+              <div class="creator-admin__filter-field">
+                <label for="creator-admin-profile-order">Ordenar</label>
+                <select id="creator-admin-profile-order" name="profile_order">
+                  <option value="newest" selected={profilePage.order === 'newest'}>Más recientes</option>
+                  <option value="oldest" selected={profilePage.order === 'oldest'}>Más antiguos</option>
+                  <option value="name-asc" selected={profilePage.order === 'name-asc'}>Nombre A–Z</option>
+                  <option value="name-desc" selected={profilePage.order === 'name-desc'}>Nombre Z–A</option>
+                </select>
+              </div>
+              <input type="hidden" name="q" value={resourcePage?.query ?? ''} />
+              <input type="hidden" name="state" value={resourcePage?.state ?? 'pending'} />
+              <input type="hidden" name="page" value={resourcePage?.page ?? 1} />
+              <button class="button button--dark" type="submit">Buscar</button>
+              <a href={adminProfilePageHref({
+                query: '', state: 'all', order: profilePage.order, page: 1,
+                resourceQuery: resourcePage?.query ?? '', resourceState: resourcePage?.state ?? 'pending', resourcePage: resourcePage?.page ?? 1,
+              })}>Limpiar filtros</a>
+            </form>
+            <p class="creator-admin__resource-count" role="status">
+              {profilePage.totalFiltered > 0
+                ? `Mostrando ${profilePage.firstVisible}–${profilePage.lastVisible} de ${profilePage.totalFiltered} perfiles (${profilePage.totalProfiles} perfiles en total).`
+                : profilePage.totalProfiles === 0
+                  ? 'No hay perfiles para revisar.'
+                  : 'No hay perfiles que coincidan con estos filtros.'}
+            </p>
+          </>
+        )}
+        {result.data.profileRows.length > 0 ? (
+          <div class="creator-admin__profile-table-wrap">
+            <table class="creator-admin__profile-table">
+              <thead>
+                <tr>
+                  <th scope="col">Perfil</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Creación</th>
+                  <th scope="col">Enlaces actuales</th>
+                  <th scope="col">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.data.profileRows.map((profile) => {
+                  const id = String(profile.id ?? '');
+                  const path = profilePath(profile);
+                  const absoluteUrl = path ? new URL(path, publicOrigin).href : undefined;
+                  const date = profileDate(profile.createdAt);
+                  const publicProfile = isPublicCreator(profile);
+                  return (
+                    <tr data-admin-profile={id}>
+                      <td data-label="Perfil">
+                        <h3>{typeof profile.displayName === 'string' && profile.displayName ? profile.displayName : 'Perfil sin nombre'}</h3>
+                        {path ? <p class="creator-admin__profile-address">{path}</p> : <p class="creator-admin__profile-address">Sin dirección pública</p>}
+                        {path && publicProfile && <a class="creator-admin__profile-open" href={path} target="_blank" rel="noopener noreferrer">Ver página ↗</a>}
+                        {path && !publicProfile && <p class="creator-admin__profile-availability">{profile.hidden === true ? 'Página oculta' : 'Aún no publicada'}</p>}
+                      </td>
+                      <td data-label="Estado">{profileStatus(profile)}</td>
+                      <td data-label="Creación">
+                        {date
+                          ? <time datetime={date.toISOString()}>{profileDateFormatter.format(date)} (Argentina, UTC−3)</time>
+                          : 'Sin fecha registrada'}
+                      </td>
+                      <td data-label="Enlaces actuales">{typeof profile.linkCount === 'number' ? profile.linkCount : 0}</td>
+                      <td data-label="Acciones">
+                        <div class="creator-admin__actions">
+                          {absoluteUrl && <button class="button button--outline" type="button" data-copy-profile-url={absoluteUrl}>Copiar dirección</button>}
+                          {profile.hidden === true
+                            ? <button class="button button--outline" type="button" data-profile-action="restaurar">Restaurar perfil</button>
+                            : <button class="button button--outline" type="button" data-profile-action="ocultar">Ocultar perfil</button>}
+                        </div>
+                        <p class="creator-form__status" data-item-status role="status" aria-live="polite" tabindex="-1"></p>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : profilePage?.totalProfiles === 0 ? <p class="creator-empty-state">No hay perfiles para revisar.</p> : profilePage && <p class="creator-empty-state">No hay perfiles que coincidan con estos filtros.</p>}
+        {profilePage && profilePage.pageCount > 1 && (
+          <nav class="creator-admin__pagination" aria-label="Paginación de perfiles">
+            <p>Página {profilePage.page} de {profilePage.pageCount}</p>
+            <div>
+              {profilePage.page > 1
+                ? <a class="button button--outline" href={profilePageHref(profilePage.page - 1)}>Página anterior</a>
+                : <span aria-disabled="true">Página anterior</span>}
+              {profilePage.page < profilePage.pageCount
+                ? <a class="button button--outline" href={profilePageHref(profilePage.page + 1)}>Página siguiente</a>
+                : <span aria-disabled="true">Página siguiente</span>}
+            </div>
+          </nav>
+        )}
+      </section>
+
+      <section id="admin-resources" class="creator-card creator-admin__section" aria-label="Recursos" aria-labelledby="admin-resources-title">
         <p class="creator-profile__eyebrow">Directorio</p>
         <h2 id="admin-resources-title">Recursos</h2>
         {resourcePage && (
           <>
-            <form class="creator-admin__resource-filters" method="get" action="/cuenta/administracion/" role="search">
+            <form class="creator-admin__resource-filters" method="get" action="/cuenta/administracion/#admin-resources" role="search">
               <label>Buscar por ID, título o URL
                 <input type="search" name="q" value={resourcePage.query} maxlength="200" />
               </label>
@@ -76,8 +244,16 @@ const message = result.status === 401
                   <option value="all" selected={resourcePage.state === 'all'}>Todos ({resourcePage.stateCounts.all})</option>
                 </select>
               </label>
+              <input type="hidden" name="profile_q" value={profilePage?.query ?? ''} />
+              <input type="hidden" name="profile_state" value={profilePage?.state ?? 'all'} />
+              <input type="hidden" name="profile_order" value={profilePage?.order ?? 'newest'} />
+              <input type="hidden" name="profile_page" value={profilePage?.page ?? 1} />
               <button class="button button--dark" type="submit">Buscar y filtrar</button>
-              <a href={adminResourcePageHref({ query: '', state: 'all', page: 1 })}>Ver todos</a>
+              <a href={adminResourcePageHref({
+                query: '', state: 'all', page: 1,
+                profileQuery: profilePage?.query ?? '', profileState: profilePage?.state ?? 'all',
+                profileOrder: profilePage?.order ?? 'newest', profilePage: profilePage?.page ?? 1,
+              })}>Ver todos</a>
             </form>
             <p class="creator-admin__resource-count" role="status">
               {resourcePage.totalFiltered > 0
@@ -146,32 +322,7 @@ const message = result.status === 401
         )}
       </section>
 
-      <section class="creator-card creator-admin__section" aria-labelledby="admin-profiles-title">
-        <p class="creator-profile__eyebrow">Páginas personales</p>
-        <h2 id="admin-profiles-title">Perfiles</h2>
-        {result.data.profiles.length > 0 ? (
-          <ul class="creator-admin__list">
-            {result.data.profiles.map((profile) => {
-              const hidden = profile.hidden === true;
-              const id = String(profile.id ?? '');
-              const slug = typeof profile.slug === 'string' ? profile.slug : '';
-              return (
-                <li class="creator-admin__item" data-admin-profile={id}>
-                  <h3>{String(profile.displayName ?? 'Perfil sin nombre')}</h3>
-                  {slug && <p><a href={`/c/${encodeURIComponent(slug)}/`}>/c/{slug}/</a></p>}
-                  <p>Estado: {hidden ? 'oculto' : profile.published === true ? 'publicado' : 'borrador'}</p>
-                  {hidden
-                    ? <button class="button button--outline" type="button" data-profile-action="restaurar">Restaurar perfil</button>
-                    : <button class="button button--outline" type="button" data-profile-action="ocultar">Ocultar perfil</button>}
-                  <p class="creator-form__status" data-item-status role="status" tabindex="-1"></p>
-                </li>
-              );
-            })}
-          </ul>
-        ) : <p class="creator-empty-state">No hay perfiles para revisar.</p>}
-      </section>
-
-      <section class="creator-card creator-admin__section" aria-labelledby="admin-claims-title">
+      <section id="admin-claims" class="creator-card creator-admin__section" aria-label="Solicitudes" aria-labelledby="admin-claims-title">
         <p class="creator-profile__eyebrow">Propiedad del contenido</p>
         <h2 id="admin-claims-title">Solicitudes de vinculación</h2>
         {pendingClaims.length > 0 ? (

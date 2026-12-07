@@ -4,6 +4,9 @@ import { expect, test, addCookie, createProfile } from '../fixtures/creator-brow
 import { adminResourceCommandMatches, seedResource } from '../fixtures/creator-pages.mjs';
 import { adminPath, loginAsSeparateOwner, openAdmin, prepareAdmin, resource, root, row, submitCreatorClaim } from '../fixtures/creator-admin.mjs';
 
+const resourceSearchInput = (page) => page.getByRole('region', { name: 'Recursos', exact: true })
+  .getByRole('search').getByLabel('Buscar por ID, título o URL');
+
 function watchAdminWrites(page) {
   const writes = [];
   const onRequest = (request) => {
@@ -118,7 +121,7 @@ test('structural moderation keeps a different draft through GET filter Cancel, s
     await expect(page.locator('[data-view-transition-shell]')).toBeVisible();
     await expect(row(page, ids[0]).getByLabel('Categoría')).toHaveValue('Seguridad');
 
-    await page.locator('input[name="q"]').fill(ids[0]);
+    await resourceSearchInput(page).fill(ids[0]);
     await nativeDecision(page,
       () => page.getByRole('button', { name: 'Buscar y filtrar' }).click(),
       'dismiss');
@@ -137,7 +140,7 @@ test('structural moderation keeps a different draft through GET filter Cancel, s
 
     const marker = await markDocument(page);
     await row(page, ids[0]).getByLabel('Categoría').fill('Corrección sin guardar');
-    await page.locator('input[name="q"]').fill(ids[0]);
+    await resourceSearchInput(page).fill(ids[0]);
     await nativeDecision(page,
       () => page.getByRole('button', { name: 'Buscar y filtrar' }).click(),
       'accept');
@@ -195,7 +198,7 @@ test('an SSR correction made before the real admin module loads remains dirty af
     assert.equal((await fixture.rawResource(ids[1])).hidden, true, 'moderation B was persisted independently');
 
     const originalUrl = page.url();
-    await page.locator('input[name="q"]').fill(ids[0]);
+    await resourceSearchInput(page).fill(ids[0]);
     await nativeDecision(page,
       () => page.getByRole('button', { name: 'Buscar y filtrar' }).click(),
       'dismiss');
@@ -363,7 +366,7 @@ test('GET filter controls stay clean and same-document, new-tab, and modifier na
   await page.context().route('https://admin-fixture.example.invalid/**', externalTarget);
   page.on('dialog', onDialog);
   try {
-    await page.locator('input[name="q"]').fill('admin-native');
+    await resourceSearchInput(page).fill('admin-native');
     await page.getByRole('button', { name: 'Buscar y filtrar' }).click();
     await expect(page).toHaveURL((url) => url.searchParams.get('q') === 'admin-native');
     assert.deepEqual(cleanDialogs, [], 'changing GET-only filter values does not make an admin correction dirty');
@@ -570,7 +573,7 @@ test('a real partial claim commits its stale selections while another admin draf
     assert.equal((await fixture.rawOwner(ownerCookie)).principal.accountId, ownerPrincipal.accountId);
 
     const previousUrl = page.url();
-    await page.locator('input[name="q"]').fill(ids[3]);
+    await resourceSearchInput(page).fill(ids[3]);
     await nativeDecision(page,
       () => page.getByRole('button', { name: 'Buscar y filtrar' }).click(),
       'dismiss');
