@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { DeleteCommand, GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { createAccountStore } from '../src/lib/account-store.mjs';
+import { signupMarkerKey } from '../src/lib/signup-history.mjs';
 
 const TABLE = 'creator-accounts-test';
 const IDENTITY = { issuer: 'https://issuer.example.invalid/pool', sub: 'subject-123' };
@@ -68,6 +69,15 @@ class FakeDynamoDocumentClient {
       const item = clone(this.items.get(key)) ?? { pk: key };
       const isBoundaryUpdate = input.ConditionExpression !== undefined;
       if (isBoundaryUpdate) {
+        if (input.ConditionExpression.includes('#claimedAt')) {
+          const verifiedAt = item[names['#verifiedAt']];
+          if (verifiedAt !== values[':verifiedAt']
+            || verifiedAt < values[':startedAt'] || verifiedAt > values[':endedAt']
+            || item[names['#claimedAt']] !== undefined) throw conditionalFailure();
+          item[names['#claimedAt']] = values[':claimedAt'];
+          this.items.set(key, item);
+          return {};
+        }
         assert.equal(input.ConditionExpression, 'attribute_not_exists(#authValidAfter) OR #authValidAfter < :atMs');
         const currentBoundary = item[names['#authValidAfter']];
         if (currentBoundary !== undefined && currentBoundary >= values[':atMs']) throw conditionalFailure();
@@ -185,6 +195,36 @@ test('account upserts preserve active state and reset boundaries while reads are
   assert.equal(get.input.ConsistentRead, true);
   assert.equal(get.input.Key.pk, pk);
   await assert.rejects(store.getAccount({ issuer: IDENTITY.issuer }), /issuer and subject/);
+});
+
+test('signup marker reads are strongly consistent and analytics permission is an atomic one-time claim', async () => {
+  const { client, store } = makeStore();
+  const verifiedAt = 1_900_000_000_500;
+  const markerKey = signupMarkerKey(IDENTITY);
+  client.items.set(markerKey, { pk: markerKey, verifiedAt });
+
+  assert.deepEqual(await store.getSignupMarker(IDENTITY), { verifiedAt });
+  assert.equal(client.calls.at(-1).input.ConsistentRead, true);
+  assert.equal(await store.claimSignupAnalytics(IDENTITY, {
+    verifiedAt,
+    startedAt: 1_900_000_000_000,
+    endedAt: 1_900_000_001_000,
+    claimedAt: 1_900_000_002_000,
+  }), true);
+  assert.equal(client.items.get(markerKey).analyticsClaimedAt, 1_900_000_002_000);
+  assert.equal(await store.claimSignupAnalytics(IDENTITY, {
+    verifiedAt,
+    startedAt: 1_900_000_000_000,
+    endedAt: 1_900_000_001_000,
+    claimedAt: 1_900_000_003_000,
+  }), false);
+  assert.equal(await store.claimSignupAnalytics(IDENTITY, {
+    verifiedAt,
+    startedAt: 1_900_000_001_000,
+    endedAt: 1_900_000_002_000,
+    claimedAt: 1_900_000_003_000,
+  }), false);
+  assert.equal(client.items.get(markerKey).analyticsClaimedAt, 1_900_000_002_000);
 });
 
 test('reset creates a minimal account and advances its boundary without allowing rollback', async () => {

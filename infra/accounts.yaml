@@ -37,7 +37,7 @@ Resources:
     Properties:
       TableName: donde-aprendo-aws-accounts
       BillingMode: PAY_PER_REQUEST
-      # Use ACCOUNT#, ATTEMPT#, and SESSION# namespaces in this string key.
+      # Session TTL never applies to permanent signup evidence or daily counts.
       # The ttl value is an absolute Unix epoch timestamp in seconds.
       AttributeDefinitions:
         - AttributeName: pk
@@ -121,7 +121,7 @@ Resources:
   PasswordResetRole:
     Type: AWS::IAM::Role
     Properties:
-      Description: Update account authentication boundary after a Cognito password reset
+      Description: Persist signup observations and invalidate sessions after password reset
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -141,6 +141,24 @@ Resources:
                   ForAllValues:StringLike:
                     dynamodb:LeadingKeys:
                       - 'ACCOUNT#*'
+        - PolicyName: RecordVerifiedSignup
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:GetItem
+                Resource: !GetAtt AccountsTable.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['SIGNUP#*']
+              - Effect: Allow
+                Action: dynamodb:UpdateItem
+                Resource: !GetAtt AccountsTable.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['SIGNUP_DAY#*']
         - PolicyName: WritePasswordResetLogs
           PolicyDocument:
             Version: '2012-10-17'
@@ -255,6 +273,17 @@ Resources:
       ClientId: !Ref UserPoolClient
       UseCognitoProvidedValues: true
       UserPoolId: !Ref UserPool
+  AudienceMetricsKey:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: donde-aprendo-aws/audience-metrics/api-key
+      Description: Server-to-server read key for verified account aggregates
+      GenerateSecretString:
+        PasswordLength: 48
+        ExcludePunctuation: true
+      Tags:
+        - Key: Project
+          Value: donde-aprendo-aws
   AccountsComputeRole:
     Type: AWS::IAM::Role
     Properties:
@@ -283,6 +312,30 @@ Resources:
                   - dynamodb:UpdateItem
                   - dynamodb:DeleteItem
                 Resource: !GetAtt AccountsTable.Arn
+        - PolicyName: ReadAudienceMetrics
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref AudienceMetricsKey
+              - Effect: Allow
+                Action: cognito-idp:ListUsers
+                Resource: !GetAtt UserPool.Arn
+              # GetMetricStatistics has no resource-level IAM support. The
+              # reader fixes the function and the two AWS/Lambda metrics.
+              - Effect: Allow
+                Action: cloudwatch:GetMetricStatistics
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: !Ref AWS::Region
+              - Effect: Allow
+                Action: dynamodb:BatchGetItem
+                Resource: !GetAtt AccountsTable.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['SIGNUP_DAY#*']
         - PolicyName: AccessCreatorApplicationRecords
           PolicyDocument:
             Version: '2012-10-17'

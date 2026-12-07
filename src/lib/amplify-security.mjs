@@ -3,7 +3,7 @@ import { parseHttpsOrigin } from './account-origin.mjs';
 const PRODUCTION_ORIGIN = 'https://dondeaprendoaws.com';
 
 export function isPrivatePath(pathname) {
-  return ['/cuenta', '/api/creador', '/api/admin']
+  return ['/cuenta', '/api/creador', '/api/admin', '/api/internal', '/api/registro']
     .some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 

@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-07T12:00:00.000Z",
+  "observationWindow": { "startedAt": "2026-12-07T12:00:00.000Z", "endedAt": "2026-12-07T12:00:00.000Z" },
+  "reportingTimezone": "UTC",
+  "accountLanguage": "unassigned",
+  "range": { "start": "2026-12-04", "end": "2026-12-09" },
+  "coverage": {
+    "earliestReliableAt": "2026-12-05T12:00:00.000Z",
+    "olderDailyTotals": "unavailable",
+    "reviewedThrough": null,
+    "health": { "availableFrom": "2025-09-09T00:00:00.000Z", "checkedThrough": "2026-12-07T11:45:00.000Z" },
+    "partialIntervals": [
+      { "date": "2026-12-05", "observedFrom": "2026-12-05T12:00:00.000Z", "observedUntil": "2026-12-06T00:00:00.000Z", "observedIntervals": [{ "start": "2026-12-05T12:00:00.000Z", "end": "2026-12-06T00:00:00.000Z" }] },
+      { "date": "2026-12-07", "observedFrom": "2026-12-07T00:00:00.000Z", "observedUntil": "2026-12-07T11:45:00.000Z", "observedIntervals": [{ "start": "2026-12-07T00:00:00.000Z", "end": "2026-12-07T11:45:00.000Z" }] }
+    ],
+    "gaps": []
+  },
+  "daily": [
+    { "date": "2026-12-04", "status": "unknown", "count": null },
+    { "date": "2026-12-05", "status": "partial", "observedCount": 1, "observedFrom": "2026-12-05T12:00:00.000Z", "observedUntil": "2026-12-06T00:00:00.000Z", "observedIntervals": [{ "start": "2026-12-05T12:00:00.000Z", "end": "2026-12-06T00:00:00.000Z" }] },
+    { "date": "2026-12-06", "status": "complete", "count": 0 },
+    { "date": "2026-12-07", "status": "partial", "observedCount": 1, "observedFrom": "2026-12-07T00:00:00.000Z", "observedUntil": "2026-12-07T11:45:00.000Z", "observedIntervals": [{ "start": "2026-12-07T00:00:00.000Z", "end": "2026-12-07T11:45:00.000Z" }] },
+    { "date": "2026-12-08", "status": "unknown", "count": null }
+  ],
+  "inventory": {
+    "verifiedCount": 17,
+    "observedAt": "2026-12-07T12:00:00.000Z",
+    "observedWindow": { "startedAt": "2026-12-07T12:00:00.000Z", "endedAt": "2026-12-07T12:00:00.000Z" },
+    "consistency": "eventual",
+    "includesDisabled": true,
+    "includesAdminCreated": true,
+    "includesTestAccounts": true,
+    "deletedExcluded": true
+  }
+}

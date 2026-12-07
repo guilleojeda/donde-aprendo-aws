@@ -276,6 +276,13 @@ try {
   assert.match(statisticsEntryHtml, /noindex/u);
   assert.doesNotMatch(statisticsEntryHtml, /src="\/assets\/analytics\.js"/u);
   assertRuntimeTheme(statisticsEntryHtml, 'Statistics owner entry');
+  const audienceUrl = '/api/internal/audience-metrics/?start=2024-01-01&end=2025-01-01';
+  for (const [method, expectedStatus] of [['GET', 401], ['POST', 405], ['HEAD', 405]]) {
+    const result = await getWhenReady(audienceUrl, { method, redirect: 'manual' });
+    assert.equal(result.status, expectedStatus, `Packaged audience route handles ${method} before any AWS reads.`);
+    assert.equal(result.headers.get('cache-control'), 'private, no-store');
+    assert.equal(result.headers.get('x-robots-tag'), 'noindex, nofollow');
+  }
   for (const path of ['/api/creador/perfil/', '/api/admin/recursos/', '/api/creador/foto/autorizar/', '/api/creador/estadisticas/']) {
     const isPhoto = path.includes('/foto/');
     const response = await fetch(new URL(path, origin), {

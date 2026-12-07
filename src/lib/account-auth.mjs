@@ -12,6 +12,7 @@ import {
 import { parseHttpsOrigin } from './account-origin.mjs';
 
 const LOGIN_ATTEMPT_MS = 10 * 60 * 1000;
+const SIGNUP_REDEMPTION_MS = 10 * 60 * 1000;
 const OIDC_CLOCK_TOLERANCE_SECONDS = 30;
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const SESSION_COOKIE = 'da_session';
@@ -24,6 +25,7 @@ const ROUTES = new Set([
   '/cuenta/recuperar/',
   '/cuenta/callback/',
   '/cuenta/salir/',
+  '/api/registro/verificado/',
 ]);
 
 class OidcUnavailableError extends Error {}
@@ -126,10 +128,28 @@ function singleParameter(url, name) {
   return values.length === 1 && values[0] !== '' ? values[0] : undefined;
 }
 
+function validSignupTimestamp(value) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+function fixedSignupResult(eligible) {
+  return new Response(JSON.stringify({ eligible: eligible === true }), {
+    status: 200,
+    headers: privateHeaders({ 'content-type': 'application/json; charset=utf-8' }),
+  });
+}
+
 function validateIdentity(identity) {
   return identity && typeof identity.issuer === 'string' && identity.issuer.length > 0
     && typeof identity.sub === 'string' && identity.sub.length > 0
     && identity.sub.length <= 256;
+}
+
+function signupMarkerMatchesIdentity(marker, identity) {
+  return marker?.identity === undefined
+    || validateIdentity(marker.identity)
+      && marker.identity.issuer === identity.issuer
+      && marker.identity.sub === identity.sub;
 }
 
 function validateDiscovery(config, issuer, cognitoDomain) {
@@ -246,6 +266,10 @@ export function createAccountAuth({ origin, issuer, clientId, cognitoDomain, sto
         codeVerifier,
         browserBindingHash: sha256(binding),
         expiresAt: current + LOGIN_ATTEMPT_MS,
+        ...(page === '/signup' ? {
+          signupIntent: 'self-signup',
+          signupStartedAt: current,
+        } : {}),
       };
       if (!await store.putLoginAttempt(`ATTEMPT#${sha256(state)}`, attempt)) continue;
 
@@ -353,6 +377,51 @@ export function createAccountAuth({ origin, issuer, clientId, cognitoDomain, sto
     return (await getRequestContext(request)).principal;
   }
 
+  async function redeemSignupAnalytics(request) {
+    if (request.headers.get('origin') !== accountOrigin) {
+      return new Response(null, { status: 403, headers: privateHeaders() });
+    }
+
+    const rawSession = cookieValue(request, SESSION_COOKIE);
+    if (!rawSession || typeof store.getSignupMarker !== 'function'
+      || typeof store.claimSignupAnalytics !== 'function') return fixedSignupResult(false);
+
+    let current;
+    try {
+      current = await resolveSession(rawSession);
+    } catch {
+      return fixedSignupResult(false);
+    }
+    if (current.state !== 'authenticated') return fixedSignupResult(false);
+    const record = current.record;
+    if (record?.signupIntent !== 'self-signup'
+      || !validSignupTimestamp(record.signupStartedAt)
+      || !validSignupTimestamp(record.signupEndedAt)
+      || !validSignupTimestamp(record.signupVerifiedAt)
+      || record.signupEndedAt < record.signupStartedAt) return fixedSignupResult(false);
+    if (currentTime() > record.signupEndedAt + SIGNUP_REDEMPTION_MS) return fixedSignupResult(false);
+
+    try {
+      const marker = await store.getSignupMarker(record.identity);
+      if (!marker || marker.verifiedAt !== record.signupVerifiedAt
+        || !signupMarkerMatchesIdentity(marker, record.identity)
+        || marker.verifiedAt < record.signupStartedAt || marker.verifiedAt > record.signupEndedAt) {
+        return fixedSignupResult(false);
+      }
+      const claimed = await store.claimSignupAnalytics(record.identity, {
+        verifiedAt: record.signupVerifiedAt,
+        startedAt: record.signupStartedAt,
+        endedAt: record.signupEndedAt,
+        claimedAt: currentTime(),
+      });
+      return fixedSignupResult(claimed === true);
+    } catch {
+      // Analytics is optional. Never turn an otherwise valid session into an
+      // auth error because its one-time browser permission cannot be read.
+      return fixedSignupResult(false);
+    }
+  }
+
   async function finishAuthorization(request) {
     const callbackUrl = new URL(request.url);
     const state = singleParameter(callbackUrl, 'state');
@@ -432,12 +501,37 @@ export function createAccountAuth({ origin, issuer, clientId, cognitoDomain, sto
     const createdAt = currentTime();
     const expiresAt = createdAt + SESSION_MS;
     const rawSession = opaqueToken();
+    let signupReceipt;
+    if (attempt.signupIntent === 'self-signup' && validSignupTimestamp(attempt.signupStartedAt)
+      && typeof store.getSignupMarker === 'function'
+      && typeof store.claimSignupAnalytics === 'function') {
+      // The marker is read here only to bind the normal session to this exact
+      // signup attempt. The one-time analytics claim happens later on the
+      // same-origin public completion request.
+      try {
+        const marker = await store.getSignupMarker(identity);
+        if (marker && signupMarkerMatchesIdentity(marker, identity)
+          && validSignupTimestamp(marker.verifiedAt)
+          && marker.verifiedAt >= attempt.signupStartedAt && marker.verifiedAt <= createdAt) {
+          signupReceipt = {
+            signupIntent: 'self-signup',
+            signupStartedAt: attempt.signupStartedAt,
+            signupEndedAt: createdAt,
+            signupVerifiedAt: marker.verifiedAt,
+          };
+        }
+      } catch {
+        // The normal verified session remains authoritative if the optional
+        // signup marker is temporarily unavailable.
+      }
+    }
     const session = {
       identity,
       epoch: account.epoch,
       createdAt,
       expiresAt,
       csrfToken: opaqueToken(),
+      ...(signupReceipt ?? {}),
     };
     let stored;
     try {
@@ -446,7 +540,9 @@ export function createAccountAuth({ origin, issuer, clientId, cognitoDomain, sto
       return failure('no-disponible');
     }
     if (!stored) return failure('no-disponible');
-    return redirect(`${accountOrigin}/cuenta/`, [sessionCookie(rawSession, expiresAt)]);
+    const destination = signupReceipt
+      ? '/registro/verificado/' : '/cuenta/';
+    return redirect(`${accountOrigin}${destination}`, [sessionCookie(rawSession, expiresAt)]);
   }
 
   function finishProviderLogout() {
@@ -570,6 +666,14 @@ export function createAccountAuth({ origin, issuer, clientId, cognitoDomain, sto
         return await logout(request);
       } catch {
         return failure('no-disponible');
+      }
+    }
+    if (url.pathname === '/api/registro/verificado/') {
+      if (request.method !== 'POST') return methodNotAllowed('POST');
+      try {
+        return await redeemSignupAnalytics(request);
+      } catch {
+        return fixedSignupResult(false);
       }
     }
     return new Response(null, { status: 404, headers: privateHeaders() });

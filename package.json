@@ -30,6 +30,8 @@
   "dependencies": {
     "@astrojs/preact": "6.1.1",
     "@aws-sdk/client-amplify": "3.1138.0",
+    "@aws-sdk/client-cloudwatch": "3.1138.0",
+    "@aws-sdk/client-cognito-identity-provider": "3.1138.0",
     "@aws-sdk/client-dynamodb": "3.1138.0",
     "@aws-sdk/client-s3": "3.1138.0",
     "@aws-sdk/client-secrets-manager": "3.1138.0",
@@ -50,6 +52,7 @@
     "@astrojs/check": "0.9.10",
     "@playwright/test": "1.64.1",
     "@types/node": "24.13.6",
+    "ajv": "8.20.0",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "yaml": "2.9.1"

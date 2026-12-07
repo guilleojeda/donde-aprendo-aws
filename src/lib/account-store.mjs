@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { signupMarkerKey } from './signup-history.mjs';
 
 function hash(value) {
   return createHash('sha256').update(value).digest('base64url');
@@ -113,6 +114,44 @@ export function createAccountStore({ tableName, region, client } = {}) {
         ConsistentRead: true,
       }));
       return withoutKeys(result.Item);
+    },
+
+    async getSignupMarker(identity) {
+      const result = await documentClient.send(new GetCommand({
+        TableName: tableName,
+        Key: { pk: signupMarkerKey(identity) },
+        ConsistentRead: true,
+      }));
+      return withoutKeys(result.Item);
+    },
+
+    async claimSignupAnalytics(identity, { verifiedAt, startedAt, endedAt, claimedAt } = {}) {
+      if (![verifiedAt, startedAt, endedAt, claimedAt].every((value) => Number.isSafeInteger(value) && value >= 0)) {
+        throw new TypeError('signup analytics claim requires non-negative timestamps');
+      }
+      if (endedAt < startedAt || verifiedAt < startedAt || verifiedAt > endedAt) return false;
+      try {
+        await documentClient.send(new UpdateCommand({
+          TableName: tableName,
+          Key: { pk: signupMarkerKey(identity) },
+          UpdateExpression: 'SET #claimedAt = :claimedAt',
+          ConditionExpression: 'attribute_exists(pk) AND #verifiedAt = :verifiedAt AND #verifiedAt BETWEEN :startedAt AND :endedAt AND attribute_not_exists(#claimedAt)',
+          ExpressionAttributeNames: {
+            '#claimedAt': 'analyticsClaimedAt',
+            '#verifiedAt': 'verifiedAt',
+          },
+          ExpressionAttributeValues: {
+            ':claimedAt': claimedAt,
+            ':verifiedAt': verifiedAt,
+            ':startedAt': startedAt,
+            ':endedAt': endedAt,
+          },
+        }));
+        return true;
+      } catch (error) {
+        if (conditionalFailure(error)) return false;
+        throw error;
+      }
     },
 
     async advanceAuthBoundary(identity, atMs) {

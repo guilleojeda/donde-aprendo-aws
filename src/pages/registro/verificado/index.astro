@@ -1,0 +1,34 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import SiteHeader from '../../../components/SiteHeader.astro';
+import SiteFooter from '../../../components/SiteFooter.astro';
+import signupCompletion from '../../../scripts/signup-completion.js?raw';
+import '../../../styles/account.css';
+
+export const prerender = false;
+---
+
+<BaseLayout
+  title="Registro de cuenta | ¿Dónde Aprendo AWS?"
+  description="Información sobre el registro de cuenta en ¿Dónde Aprendo AWS?"
+  noindex
+  nofollow
+  analytics={false}
+>
+  <Fragment slot="head">
+    <meta name="referrer" content="no-referrer" />
+    <script is:inline set:html={signupCompletion}></script>
+  </Fragment>
+  <SiteHeader />
+  <main id="contenido" tabindex="-1" class="site-container account-page">
+    <section class="account-card" aria-labelledby="signup-complete-title">
+      <h1 id="signup-complete-title">Registro de cuenta</h1>
+      <p>Si acabas de confirmar tu correo en Cognito, continúa a tu cuenta.</p>
+      <div class="account-actions">
+        <a class="button button--dark" href="/cuenta/">Continuar a mi cuenta</a>
+        <a class="button button--outline" href="/">Volver al inicio</a>
+      </div>
+    </section>
+  </main>
+  <SiteFooter />
+</BaseLayout>

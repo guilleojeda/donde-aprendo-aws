@@ -181,6 +181,30 @@ test('Amplify compute gets app access to creator tables and only temporary/final
   assert.equal(analytics.Resource, 'Ga4ReaderSecretArn');
 });
 
+test('verification and reporting use the existing private pool and table and a dedicated generated secret', async () => {
+  const template = await readTemplate('accounts');
+  assert.equal(template.Resources.UserPool.Properties.LambdaConfig.PostConfirmation, 'PasswordResetFunction.Arn');
+  const secret = template.Resources.AudienceMetricsKey;
+  assert.equal(secret.Type, 'AWS::SecretsManager::Secret');
+  assert.equal(secret.Properties.Name, 'donde-aprendo-aws/audience-metrics/api-key');
+  assert.ok(secret.Properties.GenerateSecretString.PasswordLength >= 32);
+  assert.equal(secret.Properties.SecretString, undefined);
+  const capture = policyStatements(template, 'PasswordResetRole');
+  const leadingKeys = statement => statement.Condition['ForAllValues:StringLike']['dynamodb:LeadingKeys'];
+  for (const [action, key] of [['PutItem', 'SIGNUP#*'], ['GetItem', 'SIGNUP#*'], ['UpdateItem', 'SIGNUP_DAY#*']]) {
+    assert.ok(capture.some(statement => statement.Resource === 'AccountsTable.Arn'
+      && actions(statement).includes('dynamodb:' + action) && leadingKeys(statement).includes(key)));
+  }
+  const compute = policyStatements(template, 'AccountsComputeRole');
+  assert.equal(findStatement(compute, 'UserPool.Arn', 'cognito-idp:ListUsers').Resource, 'UserPool.Arn');
+  assert.equal(findStatement(compute, 'AudienceMetricsKey', 'secretsmanager:GetSecretValue').Resource, 'AudienceMetricsKey');
+  const days = findStatement(compute, 'AccountsTable.Arn', 'dynamodb:BatchGetItem');
+  assert.deepEqual(leadingKeys(days), ['SIGNUP_DAY#*']);
+  const metrics = compute.find(statement => actions(statement).includes('cloudwatch:GetMetricStatistics'));
+  assert.deepEqual(actions(metrics), ['cloudwatch:GetMetricStatistics']);
+  assert.equal(metrics.Condition.StringEquals['aws:RequestedRegion'], 'AWS::Region');
+});
+
 test('static build and hourly publication scan only the catalog and public creator projections', async () => {
   const [catalogTemplate, publicationTemplate] = await Promise.all([
     readTemplate('catalog'),
