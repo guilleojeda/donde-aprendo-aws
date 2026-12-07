@@ -941,6 +941,15 @@ if (root && state && csrfToken) {
       const resourceId = typeof resource?.id === 'string' ? resource.id : undefined;
       const action = button.dataset.resourceAction;
       if (resourceId === undefined || !resource || !['aprobar', 'revocar', 'ocultar', 'restaurar'].includes(action ?? '')) return;
+      const successMessage = action === 'aprobar'
+        ? 'Recurso aprobado para el directorio.'
+        : action === 'revocar'
+          ? resource.directoryApproval === 'pending'
+            ? 'Propuesta rechazada. El enlace puede seguir visible en páginas de creadores.'
+            : 'Aprobación revocada. El enlace puede seguir visible en páginas de creadores.'
+          : action === 'ocultar'
+            ? 'Recurso oculto en las páginas públicas.'
+            : 'Recurso restaurado.';
       const version = observedVersion(resource);
       const context: AdminCommandContext = {
         kind: 'resource-action',
@@ -952,24 +961,16 @@ if (root && state && csrfToken) {
         const response = await api(adminResourceCommandUrl(resourceId, action), 'POST', {
           ...(version === undefined ? {} : { version }),
         });
-        await finishAdminWrite(response, itemStatus(item), action === 'aprobar'
-          ? 'Recurso aprobado para el directorio.'
-          : action === 'revocar'
-            ? 'Aprobación revocada. El enlace puede seguir visible en páginas de creadores.'
-            : action === 'ocultar'
-              ? 'Recurso oculto en las páginas públicas.'
-                : 'Recurso restaurado.', undefined, context, undefined, { structural: true, focusAtSubmit });
+        await finishAdminWrite(response, itemStatus(item), successMessage, undefined, context, undefined, {
+          structural: true, focusAtSubmit,
+        });
       } catch (error) {
         if (error instanceof Error && error.message === REQUEST_TOO_LARGE) {
           announce(itemStatus(item), requestFailureMessage(error, ''), 'error');
         } else {
-          await finishAdminWrite(null, itemStatus(item), action === 'aprobar'
-            ? 'Recurso aprobado para el directorio.'
-            : action === 'revocar'
-              ? 'Aprobación revocada. El enlace puede seguir visible en páginas de creadores.'
-              : action === 'ocultar'
-                ? 'Recurso oculto en las páginas públicas.'
-                : 'Recurso restaurado.', undefined, context, error, { structural: true, focusAtSubmit });
+          await finishAdminWrite(null, itemStatus(item), successMessage, undefined, context, error, {
+            structural: true, focusAtSubmit,
+          });
         }
       } finally {
         button.disabled = false;
