@@ -95,3 +95,23 @@ test('profile name order preserves Spanish ñ while search ignores diacritics', 
   const searched = selectAdminProfiles(profiles, new URLSearchParams('profile_q=nunez'));
   assert.deepEqual(searched.profiles.map(({ id }) => id), ['a']);
 });
+
+test('profile search matches the absolute canonical address copied by administration', () => {
+  const profiles = [{
+    id: 'guilleojeda', displayName: 'Guille Ojeda', slug: 'guilleojeda',
+    published: true, hidden: false,
+  }];
+  const searched = selectAdminProfiles(
+    profiles,
+    new URLSearchParams('profile_q=https%3A%2F%2Fdondeaprendoaws.com%2Fc%2Fguilleojeda%2F'),
+    'https://dondeaprendoaws.com',
+  );
+  assert.deepEqual(searched.profiles.map(({ id }) => id), ['guilleojeda']);
+
+  const foreignOrigin = selectAdminProfiles(
+    profiles,
+    new URLSearchParams('profile_q=https%3A%2F%2Fforeign.example%2Fc%2Fguilleojeda%2F'),
+    'https://dondeaprendoaws.com',
+  );
+  assert.deepEqual(foreignOrigin.profiles, []);
+});

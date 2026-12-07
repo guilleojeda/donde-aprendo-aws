@@ -1,3 +1,6 @@
+import { canonicalCreatorPath } from './creator-public.mjs';
+import { isCreatorSlug } from './creator-values.mjs';
+
 export const ADMIN_RESOURCE_PAGE_SIZE = 25;
 export const ADMIN_PROFILE_PAGE_SIZE = 25;
 
@@ -74,10 +77,13 @@ function compareProfiles(left, right, order) {
   return compareIds(left.id, right.id);
 }
 
-function profileSearchValue(profile) {
+function profileSearchValue(profile, publicOrigin) {
   const slug = text(profile.slug);
-  const canonical = slug ? `/c/${slug}/` : '';
-  return [profile.id, profile.displayName, slug, canonical].map(normalizedText);
+  const canonical = isCreatorSlug(slug) ? canonicalCreatorPath(slug) : '';
+  const canonicalUrl = canonical && publicOrigin
+    ? new URL(canonical, publicOrigin).href
+    : '';
+  return [profile.id, profile.displayName, slug, canonical, canonicalUrl].map(normalizedText);
 }
 
 export function selectAdminResources(resources, searchParams, pageSize = ADMIN_RESOURCE_PAGE_SIZE) {
@@ -120,7 +126,7 @@ export function selectAdminResources(resources, searchParams, pageSize = ADMIN_R
   };
 }
 
-export function selectAdminProfiles(profiles, searchParams, pageSize = ADMIN_PROFILE_PAGE_SIZE) {
+export function selectAdminProfiles(profiles, searchParams, publicOrigin, pageSize = ADMIN_PROFILE_PAGE_SIZE) {
   if (!Array.isArray(profiles) || !Number.isSafeInteger(pageSize) || pageSize < 1) {
     throw new TypeError('Admin profile pagination requires a profile list and a positive page size');
   }
@@ -132,7 +138,8 @@ export function selectAdminProfiles(profiles, searchParams, pageSize = ADMIN_PRO
   const requestedOrder = text(searchParams.get('profile_order'));
   const order = PROFILE_ORDERS.has(requestedOrder) ? requestedOrder : 'newest';
   const queryMatches = normalizedQuery
-    ? profiles.filter((profile) => profileSearchValue(profile).some((value) => value.includes(normalizedQuery)))
+    ? profiles.filter((profile) => profileSearchValue(profile, publicOrigin)
+      .some((value) => value.includes(normalizedQuery)))
     : profiles;
   const filtered = queryMatches
     .filter((profile) => matchesProfileState(profile, state))

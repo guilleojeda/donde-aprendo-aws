@@ -103,7 +103,7 @@ test('profile search covers the entire inventory without JS and never narrows gl
   await expect(profileRow(publicPage, 'inventory-00')).toHaveCount(0);
   await totals(publicPage, [2, 30, 2]);
   await expectLinkCount(publicPage, 'inventory-29', 2);
-  for (const query of ['ANGELA UNICA', 'direccion-unica', 'inventory-00', '/c/direccion-unica/']) {
+  for (const query of ['ANGELA UNICA', 'direccion-unica', 'inventory-00', '/c/direccion-unica/', `${fixture.origin}/c/direccion-unica/`]) {
     await searchProfiles(publicPage, query);
     assert.deepEqual(await profileIds(publicPage), ['inventory-00'], `complete search by ${query}`);
     await totals(publicPage, [2, 30, 2]);
@@ -118,6 +118,41 @@ test('profile search covers the entire inventory without JS and never narrows gl
   assert.equal(new URL(publicPage.url()).searchParams.get('profile_page') ?? '1', '1');
   assert.equal(fixture.creatorStore.calls.filter(({ operation }) => operation === 'transact').length, 33,
     'all exploration requests are read-only');
+});
+
+test('the copied canonical address searches successfully across a different request host', async ({ fixture, page }) => {
+  const cookie = await prepareAdmin(fixture, page, []);
+  await seedProfile(fixture, 'copied-address', { displayName: 'Dirección copiada', slug: 'direccion-copiada', published: true });
+  await page.addInitScript(() => {
+    window.__clipboardWrites = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async (text) => { window.__clipboardWrites.push(text); },
+    } });
+  });
+
+  const requestOrigin = fixture.origin.replace('127.0.0.1', 'localhost');
+  await page.context().addCookies([{
+    name: cookie.name,
+    value: cookie.value,
+    url: requestOrigin,
+    secure: true,
+    httpOnly: true,
+    sameSite: 'Lax',
+  }]);
+  const response = await page.goto(`${requestOrigin}${adminPath}?state=all`);
+  assert.equal(response.status(), 200);
+  await expect(profiles(page)).toBeVisible();
+
+  const row = profileRow(page, 'copied-address');
+  await row.getByRole('button', { name: /Copiar dirección/u }).click();
+  const copied = await page.evaluate(() => window.__clipboardWrites.at(-1));
+  assert.equal(copied, `${fixture.origin}/c/direccion-copiada/`);
+
+  await queryInput(page).fill(copied);
+  await profileSearch(page).getByRole('button', { name: 'Buscar', exact: true }).click();
+  await expect(row).toBeVisible();
+  assert.equal(new URL(page.url()).searchParams.get('profile_q'), copied);
+  assert.equal(new URL(page.url()).hostname, new URL(requestOrigin).hostname);
 });
 
 test('profile orders use natural Spanish names, stable ID ties, original creation and missing values last', async ({ fixture, page, publicPage }) => {

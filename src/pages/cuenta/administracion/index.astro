@@ -13,7 +13,8 @@ import { adminProfilePageHref, adminResourcePageHref } from '../../../lib/creato
 
 export const prerender = false;
 
-const result = await loadCreatorAdmin(Astro.request);
+const publicOrigin = import.meta.env.PUBLIC_SITE_ORIGIN || Astro.url.origin;
+const result = await loadCreatorAdmin(Astro.request, publicOrigin);
 Astro.response.status = result.status;
 for (const [name, value] of Object.entries(CREATOR_PRIVATE_HEADERS)) Astro.response.headers.set(name, value);
 const retryHref = `/cuenta/administracion/${Astro.url.search}`;
@@ -39,7 +40,6 @@ const profilePageHref = (page: number) => adminProfilePageHref({
   resourceState: resourcePage?.state ?? 'pending',
   resourcePage: resourcePage?.page ?? 1,
 });
-const publicOrigin = import.meta.env.PUBLIC_SITE_ORIGIN || Astro.url.origin;
 const profileDateFormatter = new Intl.DateTimeFormat('es-AR', {
   timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'medium', timeStyle: 'short', hour12: false,
 });
