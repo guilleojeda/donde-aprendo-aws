@@ -283,8 +283,36 @@ test('rejecting a placed resource uses revocar, preserves the profile, keeps its
   await expect(publicPage.getByRole('link', { name: initial.title, exact: true })).toHaveCount(1);
   await openAdmin(fixture, page, `?q=${encodeURIComponent(id)}&state=approved&page=1&profile_q=${encodeURIComponent(slug)}&profile_state=all&profile_order=name-asc&profile_page=1`);
   await expectGlobalTotals(page, { resources: 1, profiles: 1, creatorResources: 1 });
-  await expect(row(page, id).getByRole('button', { name: 'Revocar aprobación' })).toBeVisible();
+  const approvedRow = row(page, id);
+  await expect(approvedRow.getByRole('button', { name: 'Revocar aprobación' })).toBeVisible();
   await expect(rejectButton(page, id)).toHaveCount(0);
+
+  const approvalBeforeRevocation = await fixture.rawResource(id);
+  const pendingCorrection = approvedRow.getByLabel('Categoría');
+  await pendingCorrection.fill('Borrador conservado al revocar');
+  const revocation = resourceAction(page, id, 'revocar');
+  await approvedRow.getByRole('button', { name: 'Revocar aprobación' }).click();
+  const revocationResponse = await revocation;
+  assert.equal(revocationResponse.status(), 200);
+  assert.deepEqual(JSON.parse(revocationResponse.request().postData()), { version: approvalBeforeRevocation.version });
+  await expect(approvedRow.locator('[data-item-status]')).toContainText(/Aprobación revocada/iu);
+  await expect(approvedRow.locator('[data-item-status]')).toContainText(/páginas de creadores/iu);
+  await expect(approvedRow.locator('[data-item-status]')).not.toContainText(/Propuesta rechazada/iu);
+  await expect(pendingCorrection).toHaveValue('Borrador conservado al revocar');
+  const revokedAfterApproval = await fixture.rawResource(id);
+  assert.equal(revokedAfterApproval.published, false);
+  assert.equal(revokedAfterApproval.approvalRevoked, true);
+  assert.equal(revokedAfterApproval.version, approvalBeforeRevocation.version + 1);
+  assert.equal(revokedAfterApproval.category, approvalBeforeRevocation.category,
+    'revocation does not submit the unrelated classification draft');
+  await pendingCorrection.fill(approvalBeforeRevocation.category);
+  const finalRead = page.waitForNavigation({ waitUntil: 'load' });
+  await page.getByRole('button', { name: 'Actualizar vista', exact: true }).click();
+  await finalRead;
+  await expect(row(page, id)).toHaveCount(0, 'the approved filter excludes the newly revoked resource after refresh');
+  await openAdmin(fixture, page, `?q=${encodeURIComponent(id)}&state=revoked&page=1&profile_q=${encodeURIComponent(slug)}&profile_state=all&profile_order=name-asc&profile_page=1`);
+  await expect(row(page, id).getByRole('button', { name: 'Aprobar para el directorio' })).toBeVisible();
+  await expect(row(page, id).getByRole('button', { name: 'Revocar aprobación' })).toHaveCount(0);
 });
 
 test('an incomplete pending resource and an event without classification can both be rejected', async ({ fixture, page }) => {

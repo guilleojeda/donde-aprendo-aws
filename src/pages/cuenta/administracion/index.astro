@@ -270,9 +270,7 @@ const message = result.status === 401
               const title = String(resource.title ?? 'Recurso sin título');
               const url = typeof resource.url === 'string' ? resource.url : '';
               const hidden = resource.hidden === true;
-              const approval = typeof resource.directoryApproval === 'string'
-                ? resource.directoryApproval
-                : resource.published === true ? 'approved' : 'pending';
+              const approval = resource.directoryApproval;
               const topics = Array.isArray(resource.topics) ? resource.topics.filter((topic): topic is string => typeof topic === 'string') : [];
               return (
                 <li class="creator-admin__item" data-admin-resource={domId}>
@@ -298,6 +296,7 @@ const message = result.status === 401
                   <p class="creator-form__status" data-item-status role="status" tabindex="-1"></p>
                   <div class="creator-admin__actions">
                     {approval !== 'approved' && <button class="button button--dark" type="button" data-resource-action="aprobar">Aprobar para el directorio</button>}
+                    {approval === 'pending' && <button class="button button--outline" type="button" data-resource-action="revocar">Rechazar</button>}
                     {approval === 'approved' && <button class="button button--outline" type="button" data-resource-action="revocar">Revocar aprobación</button>}
                     {!hidden && <button class="button button--outline" type="button" data-resource-action="ocultar">Ocultar recurso</button>}
                     {hidden && <button class="button button--outline" type="button" data-resource-action="restaurar">Restaurar recurso</button>}
