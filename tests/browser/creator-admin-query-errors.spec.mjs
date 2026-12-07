@@ -11,8 +11,8 @@ test('admin GET retry retains search, state and page without JavaScript', async 
 
   const initial = await publicPage.goto(`${fixture.origin}${adminPath}?state=invalid&page=0`);
   assert.equal(initial.status(), 200);
-  const search = publicPage.getByRole('search');
   const results = publicPage.getByRole('region', { name: 'Recursos', exact: true });
+  const search = results.getByRole('search');
   const filterButton = search.getByRole('button', { name: 'Buscar y filtrar' });
   const searchInput = search.getByLabel('Buscar por ID, título o URL');
   await expect(search.getByLabel('Estado')).toHaveValue('pending');
@@ -30,7 +30,7 @@ test('admin GET retry retains search, state and page without JavaScript', async 
   fixture.creatorStore.failNext('list');
   const failingRead = publicPage.waitForResponse((response) =>
     response.request().isNavigationRequest() && new URL(response.url()).pathname === adminPath);
-  await publicPage.getByRole('link', { name: 'Página siguiente' }).click();
+  await results.getByRole('navigation', { name: 'Paginación de recursos' }).getByRole('link', { name: 'Página siguiente' }).click();
   assert.equal((await failingRead).status(), 503);
   const alert = publicPage.getByRole('main').getByRole('alert');
   await expect(alert).toContainText('No pudimos cargar administración');

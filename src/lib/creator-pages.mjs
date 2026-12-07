@@ -1750,21 +1750,54 @@ export function createCreatorPagesService({ store, authenticate, origin, now = D
     return rows.map(({ value }) => cleanAdminResource(value));
   }
 
-  async function adminProfileList() {
+  function adminProfileCreatedAt(value) {
+    if (!Number.isSafeInteger(value) || value < 0) return null;
+    return Number.isFinite(new Date(value).getTime()) ? value : null;
+  }
+
+  function adminProfilePlacements(value) {
+    if (!isRecord(value.placements)) fail(503, 'INVALID_PROFILE', 'profile placements are malformed');
+    const resourceIds = new Set();
+    for (const [placementId, placement] of Object.entries(value.placements)) {
+      if (!isCreatorStateId(placementId) || !isRecord(placement)
+        || !isCatalogResourceIdWithinLimit(placement.resourceId)) {
+        fail(503, 'INVALID_PROFILE', 'profile placement resource ID is malformed');
+      }
+      resourceIds.add(placement.resourceId);
+    }
+    return resourceIds;
+  }
+
+  async function adminProfileInventory() {
     const rows = await store.list('profile:');
-    return rows.map(({ value }) => {
+    const profiles = [];
+    const creatorResourceIds = new Set();
+    for (const { value } of rows) {
       if (!isRecord(value) || value.recordType !== 'creatorState'
-        || typeof value.id !== 'string' || !value.id
+        || !isCreatorStateId(value.id)
         || typeof value.displayName !== 'string' || typeof value.slug !== 'string'
         || typeof value.published !== 'boolean' || typeof value.hidden !== 'boolean'
         || !Number.isSafeInteger(value.version) || value.version < 0) {
         fail(503, 'INVALID_PROFILE', 'profile summary is malformed');
       }
-      return {
-        id: value.id, displayName: value.displayName, slug: value.slug,
-        published: value.published, hidden: value.hidden, version: value.version,
-      };
-    });
+      const resourceIds = adminProfilePlacements(value);
+      for (const resourceId of resourceIds) creatorResourceIds.add(resourceId);
+      profiles.push({
+        id: value.id,
+        displayName: value.displayName,
+        slug: value.slug,
+        published: value.published,
+        hidden: value.hidden,
+        version: value.version,
+        createdAt: adminProfileCreatedAt(value.createdAt),
+        linkCount: resourceIds.size,
+      });
+    }
+    return { profiles, creatorResourceIds };
+  }
+
+  async function adminProfileList() {
+    return (await adminProfileInventory()).profiles;
   }
 
   async function adminClaimList() {
@@ -1794,6 +1827,24 @@ export function createCreatorPagesService({ store, authenticate, origin, now = D
   async function readAdminProfiles(context) {
     requireAdminContext(context);
     return adminProfileList();
+  }
+
+  async function readAdminOverview(context) {
+    requireAdminContext(context);
+    const [resources, profileInventory] = await Promise.all([
+      adminResourceList(),
+      adminProfileInventory(),
+    ]);
+    return {
+      resources,
+      profiles: profileInventory.profiles,
+      totals: {
+        resourceCount: resources.length,
+        profileCount: profileInventory.profiles.length,
+        creatorResourceCount: profileInventory.creatorResourceIds.size,
+      },
+      readAt: timestamp(),
+    };
   }
 
   async function readAdminClaims(context) {
@@ -2590,6 +2641,7 @@ export function createCreatorPagesService({ store, authenticate, origin, now = D
     readCreatorEditor,
     readAdminResources,
     readAdminProfiles,
+    readAdminOverview,
     readAdminClaims,
     readCreatorStatistics,
     readCreatorStatisticsSummary,

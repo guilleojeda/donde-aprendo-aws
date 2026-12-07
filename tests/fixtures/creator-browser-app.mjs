@@ -166,6 +166,9 @@ export async function startCreatorBrowserApp({
           accountHarness: accounts,
           accountStore,
           creatorStore,
+          advanceCreatorTime(milliseconds) {
+            pages.advanceTime(milliseconds);
+          },
           statistics: browserStatistics,
           photoObjects,
           photoPolicies,

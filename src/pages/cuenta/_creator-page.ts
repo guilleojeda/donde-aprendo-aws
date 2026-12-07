@@ -1,6 +1,6 @@
 import { getCreatorRuntime } from '../../lib/creator-runtime.mjs';
 import { creatorPageSessionBinding } from '../../lib/creator-session-context.mjs';
-import { selectAdminResources } from '../../lib/creator-admin-pagination.mjs';
+import { selectAdminProfiles, selectAdminResources } from '../../lib/creator-admin-pagination.mjs';
 import { readCreatorClaimResources, readCreatorOwnerSnapshot } from '../../lib/creator-owner-data';
 import type { CreatorOwnerSnapshotDTO } from '../../types/creators';
 
@@ -34,6 +34,25 @@ export interface CreatorAdminData {
     stateCounts: { all: number; pending: number; approved: number; revoked: number; hidden: number };
   };
   profiles: Record<string, unknown>[];
+  profileRows: Record<string, unknown>[];
+  profilePage: {
+    query: string;
+    state: string;
+    order: string;
+    page: number;
+    pageSize: number;
+    pageCount: number;
+    totalFiltered: number;
+    totalProfiles: number;
+    firstVisible: number;
+    lastVisible: number;
+  };
+  totals: {
+    resourceCount: number;
+    profileCount: number;
+    creatorResourceCount: number;
+  };
+  readAt: number;
   claims: CreatorAdminClaim[];
 }
 
@@ -63,6 +82,10 @@ function listFrom(value: unknown, property: string): Record<string, unknown>[] {
   });
 }
 
+function nonNegativeSafeInteger(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
 function readAdminResources(value: unknown): CreatorAdminData['resources'] {
   return listFrom(value, 'resources').map((item) => ({
     id: item.id,
@@ -90,7 +113,41 @@ function readAdminProfiles(value: unknown): CreatorAdminData['profiles'] {
     published: item.published,
     hidden: item.hidden,
     version: item.version,
+    createdAt: item.createdAt === null ? null : item.createdAt,
+    linkCount: item.linkCount,
   }));
+}
+
+function readAdminOverview(value: unknown): {
+  resources: CreatorAdminData['resources'];
+  profiles: CreatorAdminData['profiles'];
+  totals: CreatorAdminData['totals'];
+  readAt: number;
+} {
+  const parsed = record(value);
+  if (!parsed) throw new TypeError('El inventario administrativo recibido no tiene un formato válido.');
+  const totals = record(parsed.totals);
+  const resourceCount = totals?.resourceCount;
+  const profileCount = totals?.profileCount;
+  const creatorResourceCount = totals?.creatorResourceCount;
+  const readAt = parsed.readAt;
+  if (!totals
+    || !nonNegativeSafeInteger(resourceCount)
+    || !nonNegativeSafeInteger(profileCount)
+    || !nonNegativeSafeInteger(creatorResourceCount)
+    || !nonNegativeSafeInteger(readAt)) {
+    throw new TypeError('Los totales del inventario administrativo no tienen un formato válido.');
+  }
+  return {
+    resources: readAdminResources(parsed.resources),
+    profiles: readAdminProfiles(parsed.profiles),
+    totals: {
+      resourceCount,
+      profileCount,
+      creatorResourceCount,
+    },
+    readAt,
+  };
 }
 
 function readAdminClaims(value: unknown): CreatorAdminData['claims'] {
@@ -181,13 +238,14 @@ export async function loadCreatorAdmin(request: Request): Promise<CreatorAdminLo
   if (principal.state !== 'authenticated') return { principal, status: principalStatus(principal) };
   if (!principal.csrfToken) return { principal: { state: 'unavailable', isAdmin: false }, status: 503 };
   try {
-    const [resources, profiles, claims] = await Promise.all([
-      runtime.service.readAdminResources(context),
-      runtime.service.readAdminProfiles(context),
+    const [overview, claims] = await Promise.all([
+      runtime.service.readAdminOverview(context),
       runtime.service.readAdminClaims(context),
     ]);
-    const allResources = readAdminResources(resources);
+    const parsedOverview = readAdminOverview(overview);
+    const allResources = parsedOverview.resources;
     const selected = selectAdminResources(allResources, new URL(request.url).searchParams);
+    const selectedProfiles = selectAdminProfiles(parsedOverview.profiles, new URL(request.url).searchParams);
     return {
       principal,
       status: 200,
@@ -205,7 +263,22 @@ export async function loadCreatorAdmin(request: Request): Promise<CreatorAdminLo
           lastVisible: selected.lastVisible,
           stateCounts: selected.stateCounts,
         },
-        profiles: readAdminProfiles(profiles),
+        profiles: parsedOverview.profiles,
+        profileRows: selectedProfiles.profiles,
+        profilePage: {
+          query: selectedProfiles.query,
+          state: selectedProfiles.state,
+          order: selectedProfiles.order,
+          page: selectedProfiles.page,
+          pageSize: selectedProfiles.pageSize,
+          pageCount: selectedProfiles.pageCount,
+          totalFiltered: selectedProfiles.totalFiltered,
+          totalProfiles: selectedProfiles.totalProfiles,
+          firstVisible: selectedProfiles.firstVisible,
+          lastVisible: selectedProfiles.lastVisible,
+        },
+        totals: parsedOverview.totals,
+        readAt: parsedOverview.readAt,
         claims: readAdminClaims(claims),
       },
     };

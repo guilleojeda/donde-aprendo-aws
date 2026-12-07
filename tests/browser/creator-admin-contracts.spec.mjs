@@ -217,7 +217,7 @@ test('a current-version classification 422 remains correctable and does not requ
     assert.equal((await rejected).status(), 422);
     await expect(target.locator('[data-item-status]')).toContainText('Revisa la clasificación');
     await expect(saveButton(page, id)).toBeEnabled();
-    await expect(root(page).locator('[data-refresh-view]')).toBeHidden();
+    await expect(root(page).locator('[data-view-transition-shell]')).toBeHidden();
     await expect(target.locator('[aria-invalid="true"]')).toHaveCount(0,
       'unusable field details stay at row scope instead of marking a control');
     assert.deepEqual(await fixture.rawResource(id), resource(id, 0),

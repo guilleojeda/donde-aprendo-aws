@@ -191,6 +191,105 @@ test('scoped owner queries and global admin scans paginate strongly and project 
   for (const call of calls) assertExpressionBindings(call.input);
 });
 
+test('profile inventory scans consume every page, project dates and placements, and exclude unused metadata', async () => {
+  const profilePages = [
+    {
+      Items: [{
+        pk: 'PROFILE#inventory-a', sk: 'META', recordType: 'creatorState', schemaVersion: 2,
+        id: 'inventory-a', slug: 'ana', displayName: 'Ana', published: true, hidden: false,
+        version: 4, createdAt: 1_700_000_000_000,
+        placements: {
+          'placement-a': { resourceId: 'resource-shared', selectedForDirectory: true },
+        },
+      }],
+      LastEvaluatedKey: { pk: 'PROFILE#inventory-a', sk: 'META' },
+    },
+    {
+      Items: [{
+        pk: 'PROFILE#inventory-b', sk: 'META', recordType: 'creatorState', schemaVersion: 2,
+        id: 'inventory-b', slug: '', displayName: 'Borrador', published: false, hidden: true,
+        version: 2, createdAt: 1_700_000_000_001,
+        placements: {},
+      }],
+    },
+  ];
+  let profilePage = 0;
+  const { client, calls } = fakeClient(async (command) => {
+    assert.equal(commandName(command), 'ScanCommand');
+    assert.equal(command.input.TableName, TABLES.profilesTableName);
+    const response = profilePages[profilePage];
+    assert.ok(response, 'the store must not issue an unexpected third profile scan');
+    if (profilePage > 0) {
+      assert.deepEqual(command.input.ExclusiveStartKey, { pk: 'PROFILE#inventory-a', sk: 'META' });
+    }
+    profilePage += 1;
+    return response;
+  });
+  const store = createCreatorStore({ ...TABLES, client });
+
+  const profiles = await store.list('profile:');
+
+  assert.deepEqual(profiles, [
+    {
+      key: 'profile:inventory-a',
+      value: {
+        recordType: 'creatorState', schemaVersion: 2, id: 'inventory-a', slug: 'ana',
+        displayName: 'Ana', published: true, hidden: false, version: 4,
+        createdAt: 1_700_000_000_000,
+        placements: { 'placement-a': { resourceId: 'resource-shared', selectedForDirectory: true } },
+      },
+    },
+    {
+      key: 'profile:inventory-b',
+      value: {
+        recordType: 'creatorState', schemaVersion: 2, id: 'inventory-b', slug: '',
+        displayName: 'Borrador', published: false, hidden: true, version: 2,
+        createdAt: 1_700_000_000_001, placements: {},
+      },
+    },
+  ]);
+  assert.equal(profilePage, 2, 'profile inventory must read all scan pages');
+  const scans = calls.filter((command) => commandName(command) === 'ScanCommand');
+  assert.equal(scans.length, 2);
+  const projection = scans[0].input;
+  for (const field of ['createdAt', 'placements', 'recordType', 'schemaVersion', 'id', 'version']) {
+    assert.ok(Object.values(projection.ExpressionAttributeNames).includes(field), `${field} is projected`);
+  }
+  assert.doesNotMatch(Object.values(projection.ExpressionAttributeNames).join(','), /bio|socials|photo|order|series|email|accountId/);
+  for (const scan of scans) assertExpressionBindings(scan.input);
+});
+
+test('resource inventory lists ordinary, event, and state rows while excluding URL and system metadata', async () => {
+  const { client, calls } = fakeClient(async (command) => {
+    assert.equal(commandName(command), 'ScanCommand');
+    assert.equal(command.input.TableName, TABLES.catalogTableName);
+    return {
+      Items: [
+        { id: 'resource-ordinary', title: 'Ordinary', published: false, hidden: false, recordType: 'resource', version: 1 },
+        { id: 'event-pending', title: 'Event', published: false, hidden: false, recordType: 'event', version: 2 },
+        { id: 'resource-revoked', title: 'Revoked', published: false, hidden: true, approvalRevoked: true, version: 3 },
+        { id: '__url#reservation', recordType: 'urlReservation', status: 'reserved', url: 'https://example.test' },
+        { id: '__system#publication', recordType: 'publicationState', status: 'current' },
+      ],
+    };
+  });
+  const store = createCreatorStore({ ...TABLES, client });
+
+  const resources = await store.list('resource:');
+
+  assert.deepEqual(resources.map(({ key, value }) => [key, value.recordType, value.hidden, value.approvalRevoked]), [
+    ['resource:resource-ordinary', 'resource', false, undefined],
+    ['resource:event-pending', 'event', false, undefined],
+    ['resource:resource-revoked', undefined, true, true],
+  ]);
+  const projection = calls[0].input;
+  for (const field of ['recordType', 'published', 'hidden', 'approvalRevoked']) {
+    assert.ok(Object.values(projection.ExpressionAttributeNames).includes(field), `${field} is projected`);
+  }
+  assert.doesNotMatch(Object.values(projection.ExpressionAttributeNames).join(','), /accountId|email|evidence|csrf|internalAudit/);
+  assertExpressionBindings(projection);
+});
+
 test('list pagination treats only absent, null, or empty cursors as terminal and rejects malformed cursors', async () => {
   for (const cursor of [undefined, null, {}]) {
     const { client } = fakeClient(async () => ({ Items: [], LastEvaluatedKey: cursor }));
