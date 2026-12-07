@@ -71,6 +71,32 @@ test('password-reset Lambda archive is reproducible, content addressed, and its 
         sendDynamo(response, {});
         return;
       }
+      if (target === 'DynamoDB_20120810.TransactWriteItems') {
+        assert.equal(body.TransactItems.length, 2);
+        const [markerAction, dayAction] = body.TransactItems;
+        assert.ok(markerAction.Put);
+        assert.ok(dayAction.Update);
+        assert.equal(markerAction.Put.TableName, 'archive-accounts');
+        assert.equal(dayAction.Update.TableName, 'archive-accounts');
+        assert.match(markerAction.Put.Item.pk.S, /^SIGNUP#[A-Za-z0-9_-]{43}$/u);
+        assert.equal(markerAction.Put.ConditionExpression, 'attribute_not_exists(pk)');
+        assert.equal(dayAction.Update.Key.pk.S.startsWith('SIGNUP_DAY#'), true);
+        assert.equal(dayAction.Update.ExpressionAttributeNames['#signupCount'], 'signupCount');
+        const markerKey = markerAction.Put.Item.pk.S;
+        if (table.has(markerKey)) {
+          sendDynamo(response, { CancellationReasons: [{ Code: 'ConditionalCheckFailed' }, { Code: 'None' }] }, 400, 'TransactionCanceledException');
+          return;
+        }
+        table.set(markerKey, markerAction.Put.Item);
+        const dayKey = dayAction.Update.Key.pk.S;
+        const previousDay = table.get(dayKey);
+        const count = Number(previousDay?.signupCount?.N ?? dayAction.Update.ExpressionAttributeValues[':zero'].N)
+          + Number(dayAction.Update.ExpressionAttributeValues[':one'].N);
+        table.set(dayKey, { pk: { S: dayKey }, signupCount: { N: String(count) } });
+        updates.push(body);
+        sendDynamo(response, {});
+        return;
+      }
       assert.equal(target, 'DynamoDB_20120810.GetItem');
       assert.equal(body.TableName, 'archive-accounts');
       sendDynamo(response, { ...(table.has(body.Key.pk.S) ? { Item: table.get(body.Key.pk.S) } : {}) });
@@ -127,6 +153,27 @@ test('password-reset Lambda archive is reproducible, content addressed, and its 
     assert.equal(account.active, true);
     assert.equal(account.epoch, 1);
     assert.equal(account.authValidAfter, Number(updates[0].ExpressionAttributeValues[':atMs'].N));
+
+    const signupEvent = {
+      triggerSource: 'PostConfirmation_ConfirmSignUp',
+      region: 'us-east-1',
+      userPoolId: 'us-east-1_TESTPOOL',
+      request: { userAttributes: { sub: 'signup-archive-subject', email: 'hidden@example.invalid', email_verified: 'true' } },
+    };
+    assert.deepEqual(await shippedModule[declaration.exportName](signupEvent), signupEvent);
+    assert.equal(updates.filter((input) => input.TransactItems).length, 1);
+    const signupIdentity = {
+      issuer: 'https://cognito-idp.us-east-1.amazonaws.com/us-east-1_TESTPOOL',
+      sub: 'signup-archive-subject',
+    };
+    const signupKey = `SIGNUP#${createHash('sha256').update(JSON.stringify([signupIdentity.issuer, signupIdentity.sub])).digest('base64url')}`;
+    const signupMarker = await verifier.send(new GetItemCommand({
+      TableName: 'archive-accounts',
+      Key: { pk: { S: signupKey } },
+      ConsistentRead: true,
+    }));
+    assert.equal(unmarshall(signupMarker.Item).verifiedAt > 0, true);
+    assert.equal(JSON.stringify(unmarshall(signupMarker.Item)).includes('hidden@example.invalid'), false);
   } finally {
     verifier?.destroy();
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

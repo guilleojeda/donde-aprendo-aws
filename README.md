@@ -90,6 +90,14 @@ Amplify is connected in `us-east-1` to `guilleojeda/donde-aprendo-aws`, branch `
 
 ## Account configuration and deployment
 
+The private dashboard reads daily account growth from
+`GET /api/internal/audience-metrics/`. The [audience contract](docs/intent/audience-metrics.md)
+contains the UTC range rules, coverage, inventory definition, JSON schema
+and sample. The account stack generates the server-only reporting key.
+Grant the trusted dashboard backend access to that one secret through a
+scoped role or provision its value directly into the consumer's managed
+secret store. Never expose the value in a build, URL or client component.
+
 `/cuenta/` uses Cognito Essentials Managed Login in Spanish and SES transactional email. Registration, verification/re-send, login, logout and password recovery do not publish a creator page or assign catalog ownership. After login, `/cuenta/` is the owner workspace; profile creation saves a draft and publication remains explicit. See [account behavior](docs/intent/accounts.md) for session, privacy and reset guarantees.
 
 Before opening registration, verify the owned sender domain in SES `us-east-1`, add only its required DKIM CNAME records, and obtain production access. Preserve existing MX/TXT and other DKIM records. A verified domain in the SES sandbox is insufficient: users outside verified identities cannot receive their codes. Check `aws sesv2 get-account` and `get-email-identity`; a denied production request needs resolution through its AWS Support case. Do not silently switch to Cognito's limited default sender or verify every recipient as a substitute for open registration.

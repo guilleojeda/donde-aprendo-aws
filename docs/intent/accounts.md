@@ -85,6 +85,32 @@ transacción distribuida que deshaga la contraseña si falla esa escritura;
 operación debe investigar un error del trigger. La revocación tampoco deshace
 acciones que ya estaban autorizadas.
 
+## Altas verificadas
+
+La primera confirmación de registro que Cognito entrega con el correo
+verificado se cuenta aunque la persona nunca vuelva al sitio. El trigger guarda
+una marca privada por identidad y suma una unidad al día UTC en una sola
+transacción de DynamoDB. La marca y los totales no caducan con las sesiones.
+Eliminar la cuenta conserva el alta histórica. La hora corresponde a la
+observación del trigger. Cognito no entrega la hora exacta de la transición
+en este evento. Una confirmación de recuperación sólo ejecuta la invalidación
+de sesiones. Las altas administrativas sin señal de verificación comprobable
+quedan fuera de la serie fechada.
+
+Tras volver en el mismo intento de registro, el sitio puede medir un
+`sign_up` en una página pública. Requiere una sesión de analítica pública
+utilizable y una verificación de esa cuenta observada durante el intento.
+La identidad de Analytics permanece en el navegador. El servicio concede una
+sola oportunidad de envío por alta. Si se pierde esa respuesta o el envío se
+bloquea, GA4 puede omitirla. La vuelta a otro navegador, un ingreso posterior
+o el restablecimiento de contraseña no generan otra oportunidad por sí solos.
+El acceso y el conteo privado funcionan con Google inaccesible. El origen
+de la sesión que regresa describe una atribución aproximada de la campaña.
+
+El [contrato privado de audiencia](audience-metrics.md) define el inventario
+actual de Cognito, el intervalo UTC, los datos sin cobertura y la lectura
+diaria para el tablero privado.
+
 El directorio y el blog siguen prerenderizados en Amplify. Los perfiles
 públicos, las páginas de cuenta y administración, sus APIs y los 404
 se resuelven por petición mediante el adaptador comunitario de Astro; el
