@@ -85,6 +85,40 @@ async function searchProfiles(page, query, { state, order } = {}) {
   await profileSearch(page).getByRole('button', { name: 'Buscar', exact: true }).click();
 }
 
+async function expectProfileFiltersFit(page, width) {
+  const form = profileSearch(page);
+  await expect(form.getByLabel('Buscar por nombre, dirección o ID')).toBeVisible();
+  await expect(form.getByLabel('Estado', { exact: true })).toBeVisible();
+  await expect(form.getByLabel('Ordenar', { exact: true })).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Buscar', exact: true })).toBeVisible();
+  await expect(form.getByRole('link', { name: 'Limpiar filtros', exact: true })).toBeVisible();
+  const layout = await form.evaluate((node) => {
+    const formRect = node.getBoundingClientRect();
+    const controls = [...node.querySelectorAll('input:not([type="hidden"]), select, button, a')]
+      .map((control) => {
+        const rect = control.getBoundingClientRect();
+        return { name: control.getAttribute('name') ?? control.textContent?.trim(), left: rect.left, right: rect.right };
+      });
+    return {
+      documentWidth: document.documentElement.scrollWidth,
+      viewportWidth: document.documentElement.clientWidth,
+      formLeft: formRect.left,
+      formRight: formRect.right,
+      controls,
+    };
+  });
+  assert.ok(layout.documentWidth <= layout.viewportWidth,
+    `${width}px layout overflows the document: ${JSON.stringify(layout)}`);
+  for (const control of layout.controls) {
+    assert.ok(control.left >= layout.formLeft - 1,
+      `${width}px control starts outside the profile form: ${JSON.stringify({ control, layout })}`);
+    assert.ok(control.right <= layout.formRight + 1,
+      `${width}px control ends outside the profile form: ${JSON.stringify({ control, layout })}`);
+    assert.ok(control.right <= layout.viewportWidth + 1,
+      `${width}px control ends outside the viewport: ${JSON.stringify({ control, layout })}`);
+  }
+}
+
 test('profile search covers the entire inventory without JS and never narrows global totals', async ({ fixture, page, publicPage }) => {
   const cookie = await prepareAdmin(fixture, page, [resource('inventory-link', 0), resource('inventory-second', 1)]);
   await seedManyProfiles(fixture);
@@ -525,20 +559,21 @@ test('an uncertain receipt for an off-page profile pauses related claims and rec
   assert.equal((await fixture.creatorStore.get(`claim:${next.id}`)).status, 'resolved');
 });
 
-test('mobile shows the same profile controls once and stays inside the viewport in both themes', async ({ fixture, page }) => {
+test('profile filters keep every control inside the form from mobile through desktop in both themes', async ({ fixture, page }) => {
   await prepareAdmin(fixture, page, []);
   await seedProfile(fixture, 'mobile-profile', { displayName: 'Nombre de creadora suficientemente largo para probar el espacio disponible', published: true });
-  await page.setViewportSize({ width: 390, height: 844 });
   await open(fixture, page);
-  for (const theme of ['light', 'dark']) {
-    const toggle = page.getByRole('button', { name: 'Modo oscuro', exact: true });
-    const pressed = theme === 'dark' ? 'true' : 'false';
-    if (await toggle.getAttribute('aria-pressed') !== pressed) await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-pressed', pressed);
-    assert.equal(await profileRow(page, 'mobile-profile').count(), 1);
-    await expect(profileRow(page, 'mobile-profile').getByRole('button', { name: 'Ocultar perfil' })).toBeVisible();
-    await expect(profileRow(page, 'mobile-profile').getByRole('link', { name: /Ver página/u })).toBeVisible();
-    await expect(queryInput(page)).toBeVisible();
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+  for (const width of [390, 701, 768, 960, 961, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const theme of ['light', 'dark']) {
+      const toggle = page.getByRole('button', { name: 'Modo oscuro', exact: true });
+      const pressed = theme === 'dark' ? 'true' : 'false';
+      if (await toggle.getAttribute('aria-pressed') !== pressed) await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-pressed', pressed);
+      assert.equal(await profileRow(page, 'mobile-profile').count(), 1);
+      await expect(profileRow(page, 'mobile-profile').getByRole('button', { name: 'Ocultar perfil' })).toBeVisible();
+      await expect(profileRow(page, 'mobile-profile').getByRole('link', { name: /Ver página/u })).toBeVisible();
+      await expectProfileFiltersFit(page, width);
+    }
   }
 });
