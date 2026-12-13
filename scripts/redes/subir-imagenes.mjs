@@ -116,6 +116,9 @@ async function uploadImage({ apiKey, organizationId }, image, index) {
 
     return { image: { id: body.id } };
   } finally {
+    // Abort every terminal path, including fetch rejections before a Response
+    // exists, before releasing the timeout and its request resources.
+    controller.abort();
     clearTimeout(timeout);
   }
 }
