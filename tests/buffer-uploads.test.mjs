@@ -158,3 +158,11 @@ test('a rejected streaming response is cancelled before the failed batch exits',
   assert.match(failed.cancellation, /^(?:signal-abort|body-cancel)\n$/);
   assert.deepEqual(failed.requests.map((item) => item.digest), [cover.digest, card.digest]);
 });
+
+test('a fetch rejection from redirect handling is cancelled before the failed batch exits', async (t) => {
+  const { cover, card, upload } = await batch(t);
+  const failed = upload({ second: { redirectReject: true }, timeout: 3_000 });
+  assertStopped(failed);
+  assert.equal(failed.cancellation, 'redirect-signal-abort\n');
+  assert.deepEqual(failed.requests.map((item) => item.digest), [cover.digest, card.digest]);
+});

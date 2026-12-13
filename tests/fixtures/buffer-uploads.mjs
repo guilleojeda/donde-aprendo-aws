@@ -17,6 +17,18 @@ globalThis.fetch = async (input, init) => {
   }) + '\n');
   const result = responses[digest];
   if (!result) throw new Error('Unexpected file content');
+  if (result.redirectReject) {
+    let stopped = false;
+    const timer = setTimeout(() => {}, 60000);
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      clearTimeout(timer);
+      appendFileSync(process.env.TEST_BUFFER_CANCEL_TRACE, 'redirect-signal-abort\n');
+    };
+    request.signal.addEventListener('abort', stop, { once: true });
+    throw new TypeError('redirect rejected');
+  }
   // Simulate a connection that outlives the parent guard unless the command
   // aborts it, either before headers or partway through the response body.
   const waitForAbort = () => delay(60000, undefined, { signal: request.signal });

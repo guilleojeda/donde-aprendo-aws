@@ -90,10 +90,6 @@ async function uploadImage({ apiKey, organizationId }, image, index) {
     }
 
     if (response.status !== 201) {
-      // A rejected response may still have a streaming body. Abort the same
-      // request signal before returning so the body cannot keep the process
-      // alive after this batch has failed.
-      controller.abort();
       throw new UploadFailure(`upload ${index} was rejected by Buffer.`);
     }
 
