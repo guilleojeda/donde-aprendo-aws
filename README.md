@@ -16,6 +16,14 @@ npm test
 CATALOG_FIXTURE=tests/fixtures/catalog.json PUBLIC_SUBMISSION_API_URL=https://api.example.invalid/submissions npm run dev
 ```
 
+### Borradores de redes sociales en Buffer
+
+La [skill de redes sociales](.agents/skills/redes-sociales/SKILL.md) verifica
+los canales de Dónde Aprendo AWS antes de cargar dos JPEG y guardar un borrador
+de prueba en Instagram, LinkedIn y X. Consulta la
+[guía de conexión y operación](docs/intent/redes-sociales.md) para preparar
+el acceso, verificar los borradores y recuperar una respuesta perdida.
+
 ### Browser acceptance
 
 After `npm ci`, install Chromium and run the browser suite locally:
