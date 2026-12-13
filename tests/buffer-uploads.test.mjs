@@ -35,12 +35,15 @@ async function batch(t) {
   const cover = await picture(folder, 'z portada.jpg', 'navy', firstId);
   const card = await picture(folder, 'a guía.jpg', 'orange', secondId);
   const trace = join(folder, 'requests.jsonl');
-  function upload({ second, key = secret, org = organization } = {}) {
+  const cancelTrace = join(folder, 'cancelled.txt');
+  function upload({ second, key = secret, org = organization, timeout = 30_000 } = {}) {
     writeFileSync(trace, '');
+    writeFileSync(cancelTrace, '');
     const result = spawnSync(process.execPath, ['--import', preload, command, cover.path, card.path], {
-      encoding: 'utf8', timeout: 30000,
+      encoding: 'utf8', timeout,
       env: {
         BUFFER_API_KEY: key, BUFFER_ORGANIZATION_ID: org, TEST_BUFFER_TRACE: trace,
+        TEST_BUFFER_CANCEL_TRACE: cancelTrace,
         TEST_BUFFER_RESPONSES: JSON.stringify({
           [cover.digest]: { status: 201, body: cover.body },
           [card.digest]: second ?? { status: 201, body: card.body },
@@ -52,7 +55,8 @@ async function batch(t) {
     assert.doesNotMatch(result.stderr, /MODULE_NOT_FOUND|SyntaxError:/, result.stderr);
     assert.ok(!result.stdout.includes(secret) && !result.stderr.includes(secret), 'credential leaked');
     const requests = readFileSync(trace, 'utf8').split('\n').filter(Boolean).map(JSON.parse);
-    return { ...result, requests };
+    const cancellation = readFileSync(cancelTrace, 'utf8');
+    return { ...result, requests, cancellation };
   }
   return { cover, card, upload };
 }
@@ -146,3 +150,11 @@ for (const [name, response] of [
     assert.deepEqual(failed.requests.map((item) => item.digest), [cover.digest, card.digest]);
   });
 }
+
+test('a rejected streaming response is cancelled before the failed batch exits', async (t) => {
+  const { cover, card, upload } = await batch(t);
+  const failed = upload({ second: { streamingReject: true }, timeout: 3_000 });
+  assertStopped(failed);
+  assert.match(failed.cancellation, /^(?:signal-abort|body-cancel)\n$/);
+  assert.deepEqual(failed.requests.map((item) => item.digest), [cover.digest, card.digest]);
+});

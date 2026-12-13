@@ -1,11 +1,10 @@
-# Redes sociales: intención vigente de la fase 1
+# Borradores de redes sociales en Buffer
 
-La fase 1 valida el camino privado y reversible para Dónde Aprendo AWS: dos
-JPEG propios, cargados en orden desde la Mac, y un borrador de prueba por canal
-en una organización Buffer Free. El resultado aceptable es exactamente un
+La operación de prueba de Dónde Aprendo AWS carga dos JPEG propios en orden
+desde la Mac y guarda un borrador por canal en Buffer Free. El resultado aceptable es exactamente un
 borrador identificable en Instagram profesional, la página de LinkedIn y la
-cuenta de X, con los dos medios en el orden enviado. Un borrador no es una
-publicación ni una prueba de operación desatendida.
+cuenta de X, con los dos medios en el orden enviado. La prueba de operación
+desatendida requiere observar una ejecución programada desde la Mac.
 
 El cargador es reutilizable para entre 1 y 20 JPEG, pero esta fase usa
 exactamente dos. La aceptación puede ejecutar una única tarea programada de
@@ -61,70 +60,24 @@ unset ORG_ID
 Desactiva el trazado de shell antes de ejecutar. Conserva únicamente la
 organización y los IDs devueltos por el cargador en el registro privado.
 
-## Medios y borradores
+## Operación y recuperación
 
-El operador prepara dos JPEG propios y distinguibles. El comando valida la
-decodificación completa, el límite inicial de 5.000.000 bytes y el orden antes
-de hacer transferencias. Se ejecuta con las rutas ya ordenadas:
+Invoca la [skill de redes sociales](../../.agents/skills/redes-sociales/SKILL.md)
+desde el checkout local con una marca única, el texto para cada red, las dos
+rutas JPEG en su orden y la configuración privada. La skill verifica la
+organización y el vínculo con cada perfil antes de cargar las imágenes.
 
-```sh
-node scripts/redes/subir-imagenes.mjs portada.jpg guia.jpg
-```
+El cargador valida y decodifica todos los archivos antes de la primera
+transferencia. Solo devuelve una lista ordenada de IDs si todos los activos
+quedan listos. Si la carga falla, corrige la causa y conserva la misma marca.
 
-La carga usa el servicio Tus oficial de Buffer y devuelve IDs de activos solo
-cuando el lote completo está listo. Un rechazo, desconexión, respuesta
-incompleta, tiempo límite o ID inválido detiene el lote y no permite crear un
-borrador parcial.
-
-Para cada canal, la marca de prueba y el canal forman una reserva local privada y
-persistente, sin usar la fecha como sustituto. Antes de cargar o crear, se
-distingue el estado:
-
-- Sin reserva: crear un recibo estable con estado `prepared`.
-- Preparada (`prepared`): reutilizar el lote completo de la marca o cargarlo
-  si aún no existe. Si la carga falla, continuar en `prepared` hasta corregirla.
-- Iniciada (`started`): volver a verificar el vínculo y reconciliar el resultado
-  remoto según los IDs originales de los activos. Mantener la reserva abierta
-  mientras el resultado siga incierto.
-- Confirmada: volver a leer el recibo remoto.
-
-Guardar el lote de dos IDs ordenados en el registro y marcar cada destino
-`started` justo antes de llamar a `create_post`. Todos los destinos preparados
-de una misma marca reutilizan ese lote.
-
-Un único escritor puede avanzar la reserva. El registro sobrevive al cierre de
-la conversación y no se reemplaza por memoria del modelo.
-
-La creación usa el MCP oficial con `schedulingType: automatic` y
-`saveToDraft: true`, además del canal, texto, activos y metadatos
-de servicio requeridos. En Instagram se incluye el tipo de feed que requiere el
-canal: `metadata.instagram.type: post` y
-`metadata.instagram.shouldShareToFeed: true`. Si el esquema vigente exige
-`mode`, se usa `addToQueue`; de lo contrario se omite. No se envían `shareNow`,
-`shareNext`, `customScheduled`, `dueAt`, `notification` ni fechas futuras. El
-texto de prueba puede seguir este patrón,
-con tuteo y sin datos privados:
-
-```text
-Prueba privada Dónde Aprendo AWS 2026-12-13 a1b2. Aprende con recursos de AWS y encuentra más en dondeaprendoaws.com.
-```
-
-## Relectura y recuperación
-
-La respuesta de creación no es evidencia independiente. Después de cada
-creación se persiste el ID y se ejecuta `get_post` por separado. La lectura debe
-confirmar el canal y la identidad correctos, el texto, `status: draft`, ambos
-activos en orden y la organización prevista. Una lectura final paginada debe
-mostrar exactamente un borrador nuevo de la marca por canal y ningún envío,
-programación, recordatorio o modificación de contenido anterior.
-
-Si se pierde la respuesta, se conserva la reserva incierta y no se repite la
-creación. En la siguiente ejecución, el único escritor busca por marca, canal,
-ventana de tiempo, texto, estado y los IDs originales de activos en su orden.
-Solo una coincidencia inequívoca permite adoptar el ID y volver a leerlo. Un
-resultado vacío, incompleto o ambiguo mantiene la reserva abierta y se informa
-al operador. Una discrepancia de identidad o cualquier efecto prohibido detiene
-todo el canal sin borrar ni editar automáticamente.
+Antes de crear un borrador, conserva los IDs de medios en orden y registra
+el intento por canal. Después de recibir el ID del borrador, vuelve a leerlo
+y compara el estado, la identidad, el texto y los dos activos con el registro.
+Si se pierde la respuesta, reconcilia primero el resultado remoto con esa
+misma reserva. Adopta un ID únicamente cuando una lectura paginada devuelve
+una sola coincidencia completa. Deja la reserva abierta si la lectura no
+permite resolver el intento.
 
 ## Evidencia y documentación primaria
 
@@ -134,9 +87,7 @@ resultado de cada corte y cualquier bloqueo. No se guardan claves, cookies,
 capturas de cuentas ajenas ni contactos privados. Esta documentación no afirma
 que Buffer o las cuentas ya hayan sido conectados o verificados.
 
-La implementación sigue la [skill de redes sociales](../../.agents/skills/redes-sociales/SKILL.md)
-y las decisiones aprobadas de la fase. Las fuentes primarias son la [carga de
-archivos de Buffer](https://developers.buffer.com/guides/hosting-media.html),
+Consulta la [carga de archivos de Buffer](https://developers.buffer.com/guides/hosting-media.html),
 el [servidor MCP de Buffer](https://developers.buffer.com/guides/integrations/mcp.html),
 [la integración oficial con Codex](https://developers.buffer.com/guides/integrations/chatgpt.html),
 la guía para [crear borradores](https://developers.buffer.com/examples/create-draft-post.html)

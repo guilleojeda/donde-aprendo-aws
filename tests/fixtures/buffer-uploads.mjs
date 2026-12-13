@@ -21,6 +21,35 @@ globalThis.fetch = async (input, init) => {
   // aborts it, either before headers or partway through the response body.
   const waitForAbort = () => delay(60000, undefined, { signal: request.signal });
   if (result.stall) await waitForAbort();
+  if (result.streamingReject) {
+    let timer;
+    let stopped = false;
+    let cancellationRecorded = false;
+    const recordCancellation = (kind) => {
+      if (cancellationRecorded) return;
+      cancellationRecorded = true;
+      appendFileSync(process.env.TEST_BUFFER_CANCEL_TRACE, kind + '\n');
+    };
+    const stop = (kind, controller) => {
+      if (stopped) return;
+      stopped = true;
+      clearTimeout(timer);
+      recordCancellation(kind);
+      if (controller) controller.close();
+    };
+    const stream = new ReadableStream({
+      start(controller) {
+        timer = setTimeout(() => {}, 60000);
+        const onAbort = () => stop('signal-abort', controller);
+        request.signal.addEventListener('abort', onAbort, { once: true });
+        if (request.signal.aborted) onAbort();
+      },
+      cancel() {
+        stop('body-cancel');
+      },
+    });
+    return new Response(stream, { status: 403, headers: { 'Content-Type': 'application/json' } });
+  }
   if (result.partialBody) {
     const stream = new ReadableStream({
       async start(controller) {

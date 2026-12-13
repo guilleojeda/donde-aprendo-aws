@@ -16,28 +16,13 @@ npm test
 CATALOG_FIXTURE=tests/fixtures/catalog.json PUBLIC_SUBMISSION_API_URL=https://api.example.invalid/submissions npm run dev
 ```
 
-### Redes sociales: fase 1
+### Borradores de redes sociales en Buffer
 
-La fase activa solo valida borradores privados de prueba en una organización
-Buffer Free cuya identidad y canales se hayan verificado: dos JPEG propios, en
-orden, en Instagram profesional, la página de LinkedIn y X. No publica,
-programa ni envía recordatorios. La operación exige identidades de canal y
-cuenta nativa comprobadas; el nombre visible no basta.
-
-Con la credencial de activos inyectada únicamente en el proceso protegido,
-ejecuta las rutas ya ordenadas:
-
-```sh
-node scripts/redes/subir-imagenes.mjs portada.jpg guia.jpg
-```
-
-Después, la [skill de redes sociales](.agents/skills/redes-sociales/SKILL.md)
-usa el MCP oficial con `saveToDraft: true`, relee cada borrador de forma
-independiente y conserva una reserva local de único escritor para recuperar una
-respuesta perdida sin duplicar la creación. Detente ante una identidad
-desconocida o incorrecta, una respuesta ambigua o cualquier efecto programado o
-publicado. Consulta la [intención vigente de la fase 1](docs/intent/redes-sociales.md)
-antes de operar.
+La [skill de redes sociales](.agents/skills/redes-sociales/SKILL.md) verifica
+los canales de Dónde Aprendo AWS antes de cargar dos JPEG y guardar un borrador
+de prueba en Instagram, LinkedIn y X. Consulta la
+[guía de conexión y operación](docs/intent/redes-sociales.md) para preparar
+el acceso, verificar los borradores y recuperar una respuesta perdida.
 
 ### Browser acceptance
 
